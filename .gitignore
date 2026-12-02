@@ -1,0 +1,64 @@
+# 가상환경
+.venv/
+venv/
+env/
+ENV/
+
+# 바이트코드, 캐시
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 환경 변수, 비밀 값 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 패키징, 빌드
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# 테스트, 커버리지, 린터 캐시
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE, 에디터
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 로그, 로컬 DB
+*.log
+logs/
+*.sqlite3
+*.db
+
+# 업로드 및 대용량 데이터 (프로젝트에 맞게 조정)
+init/*.pdf
+data/
+uploads/
+
+# Claude Code 개인 설정
+CLAUDE.local.md
+.claude/settings.local.json
