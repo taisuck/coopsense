@@ -1,0 +1,47 @@
+name: 이슈 브랜치 생성
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+
+jobs:
+  create-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: feature_{이슈번호}_{이슈이름} 브랜치 생성
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { number, title } = context.payload.issue;
+            const { owner, repo } = context.repo;
+
+            // 글자(한글 포함)와 숫자, '-'만 남기고 나머지는 '_'로 바꾼다.
+            // 브랜치 이름의 길이 제한 때문에 제목은 60자까지만 쓴다.
+            const name = [...title.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}-]+/gu, '_')]
+              .slice(0, 60)
+              .join('')
+              .replace(/^[_-]+|[_-]+$/g, '');
+            const branch = `feature_${number}_${name || 'issue'}`;
+
+            // 기본 브랜치의 최신 커밋에서 새 브랜치를 만든다.
+            const base = context.payload.repository.default_branch;
+            const { data } = await github.rest.git.getRef({ owner, repo, ref: `heads/${base}` });
+
+            try {
+              await github.rest.git.createRef({
+                owner,
+                repo,
+                ref: `refs/heads/${branch}`,
+                sha: data.object.sha,
+              });
+              core.info(`브랜치 생성 완료: ${branch}`);
+            } catch (error) {
+              if (error.status === 422 && error.message.includes('Reference already exists')) {
+                core.info(`이미 있는 브랜치: ${branch}`);
+              } else {
+                throw error;
+              }
+            }
