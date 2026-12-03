@@ -54,3 +54,7 @@ app/
 - 파일을 직접 실행(`python app\main.py`)하면 `No module named 'app'` 오류가 난다. 항상 루트에서 `-m`으로 실행한다.
 - 운영 DB 대상으로 마이그레이션을 실행하지 않는다.
 - 테스트 없이 `main.py`의 라우터 등록 순서를 바꾸지 않는다.
+
+## 참고 문서
+
+- DB 스키마와 인덱스: @docs/database.md
