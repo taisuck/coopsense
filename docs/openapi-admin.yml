@@ -1,0 +1,449 @@
+openapi: 3.1.0
+info:
+  title: coopsense Admin API
+  version: 0.1.0
+  description: |
+    관리자 페이지의 회원 관리 API.
+    모든 엔드포인트는 로그인한 **admin 권한** 사용자만 호출할 수 있다.
+    - 인증 실패: 401, 권한 부족(role != admin): 403
+    - 쿠키 인증이므로 변경 요청(POST/PATCH/DELETE)에는 CSRF 방어(Origin 검증 등)가 필요하다.
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: 로컬 개발
+
+tags:
+  - name: admin-users
+    description: 회원 조회, 수정, 상태 관리
+
+security:
+  - accessCookie: []
+
+paths:
+  /admin/users:
+    get:
+      tags: [admin-users]
+      operationId: adminListUsers
+      summary: 회원 목록 조회
+      description: 검색, 필터, 정렬, 페이징을 지원한다.
+      parameters:
+        - name: q
+          in: query
+          description: 이메일 또는 이름 부분 일치 검색
+          schema: { type: string, maxLength: 100 }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/UserStatus" }
+        - name: role
+          in: query
+          schema: { $ref: "#/components/schemas/UserRole" }
+        - name: provider
+          in: query
+          description: 해당 소셜 계정이 연결된 회원만
+          schema: { $ref: "#/components/schemas/Provider" }
+        - name: email_verified
+          in: query
+          schema: { type: boolean }
+        - name: created_from
+          in: query
+          description: 가입일 시작 (포함)
+          schema: { type: string, format: date-time }
+        - name: created_to
+          in: query
+          description: 가입일 종료 (미포함)
+          schema: { type: string, format: date-time }
+        - name: sort
+          in: query
+          description: 정렬 기준. `-`가 붙으면 내림차순
+          schema:
+            type: string
+            enum:
+              [
+                created_at,
+                -created_at,
+                last_login_at,
+                -last_login_at,
+                name,
+                -name,
+                email,
+                -email,
+              ]
+            default: -created_at
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: 회원 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserListResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/users/stats:
+    get:
+      tags: [admin-users]
+      operationId: adminUserStats
+      summary: 회원 통계
+      description: 관리자 화면 상단 요약 카드용 집계.
+      responses:
+        "200":
+          description: 회원 통계
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserStats" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /admin/users/bulk-status:
+    post:
+      tags: [admin-users]
+      operationId: adminBulkUpdateStatus
+      summary: 회원 상태 일괄 변경
+      description: |
+        목록에서 여러 명을 선택해 활성화/비활성화한다.
+        비활성화 시 대상 회원의 refresh 토큰이 모두 폐기된다.
+        요청한 관리자 본인은 처리 대상에서 제외되며 `failed`에 사유가 담긴다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BulkStatusRequest" }
+      responses:
+        "200":
+          description: 처리 결과 (일부 실패 가능)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BulkStatusResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [admin-users]
+      operationId: adminGetUser
+      summary: 회원 상세 조회
+      description: 연결된 소셜 계정과 활성 세션 수를 포함한다.
+      responses:
+        "200":
+          description: 회원 상세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [admin-users]
+      operationId: adminUpdateUser
+      summary: 회원 정보 수정
+      description: |
+        이름과 권한을 수정한다. 전달한 필드만 변경된다.
+        - 본인의 권한은 변경할 수 없다 (409).
+        - 마지막 남은 admin을 user로 강등할 수 없다 (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: 수정된 회원 정보
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [admin-users]
+      operationId: adminDeleteUser
+      summary: 회원 삭제
+      description: |
+        회원과 연결된 identities, refresh_tokens를 함께 영구 삭제한다. 되돌릴 수 없다.
+        - 본인 계정은 삭제할 수 없다 (409).
+        - 마지막 남은 admin은 삭제할 수 없다 (409).
+      responses:
+        "204":
+          description: 삭제 완료
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /admin/users/{user_id}/status:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    patch:
+      tags: [admin-users]
+      operationId: adminUpdateUserStatus
+      summary: 회원 상태 변경
+      description: |
+        활성(`active`)과 비활성(`disabled`)을 전환한다.
+        비활성화하면 해당 회원의 refresh 토큰이 모두 폐기되어 즉시 로그아웃 처리된다.
+        본인 계정은 비활성화할 수 없다 (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserStatusUpdate" }
+      responses:
+        "200":
+          description: 변경된 회원 정보
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/users/{user_id}/revoke-tokens:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      tags: [admin-users]
+      operationId: adminRevokeUserTokens
+      summary: 강제 로그아웃
+      description: 해당 회원의 모든 refresh 토큰을 폐기한다. access 토큰은 만료(최대 15분)까지 유효할 수 있다.
+      responses:
+        "200":
+          description: 폐기된 토큰 수
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked_count]
+                properties:
+                  revoked_count: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  securitySchemes:
+    accessCookie:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: 로그인 시 발급되는 JWT 쿠키. role이 admin이어야 한다.
+
+  parameters:
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: 회원 ID (ObjectId, 24자리 hex)
+      schema: { $ref: "#/components/schemas/ObjectId" }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  schemas:
+    ObjectId:
+      type: string
+      pattern: "^[a-f0-9]{24}$"
+      examples: ["665f1c2e8a1b2c3d4e5f6a7b"]
+
+    UserRole:
+      type: string
+      enum: [user, admin]
+
+    UserStatus:
+      type: string
+      enum: [active, disabled]
+
+    Provider:
+      type: string
+      enum: [google, kakao, naver, apple]
+
+    UserSummary:
+      type: object
+      required: [id, role, status, email_verified, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/ObjectId" }
+        email: { type: [string, "null"], format: email }
+        email_verified: { type: boolean }
+        name: { type: [string, "null"] }
+        picture: { type: [string, "null"], format: uri }
+        role: { $ref: "#/components/schemas/UserRole" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        providers:
+          type: array
+          description: 연결된 소셜 로그인 종류 (목록 화면 표시용)
+          items: { $ref: "#/components/schemas/Provider" }
+        created_at: { type: string, format: date-time }
+        last_login_at: { type: [string, "null"], format: date-time }
+
+    IdentityRead:
+      type: object
+      required: [id, provider, provider_user_id, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/ObjectId" }
+        provider: { $ref: "#/components/schemas/Provider" }
+        provider_user_id: { type: string }
+        email: { type: [string, "null"], format: email }
+        created_at: { type: string, format: date-time }
+        last_login_at: { type: [string, "null"], format: date-time }
+
+    UserDetail:
+      allOf:
+        - $ref: "#/components/schemas/UserSummary"
+        - type: object
+          required: [identities, active_session_count, updated_at]
+          properties:
+            identities:
+              type: array
+              items: { $ref: "#/components/schemas/IdentityRead" }
+            active_session_count:
+              type: integer
+              minimum: 0
+              description: 폐기·만료되지 않은 refresh 토큰 수
+            disabled_reason:
+              type: [string, "null"]
+              description: 비활성화 사유 (status가 disabled일 때)
+            updated_at: { type: string, format: date-time }
+
+    UserListResponse:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/UserSummary" }
+        total:
+          type: integer
+          minimum: 0
+          description: 검색·필터 조건에 맞는 전체 건수
+        offset: { type: integer }
+        limit: { type: integer }
+
+    UserUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        role: { $ref: "#/components/schemas/UserRole" }
+
+    UserStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/UserStatus" }
+        reason:
+          type: string
+          maxLength: 200
+          description: 비활성화 사유 (disabled일 때 권장)
+
+    BulkStatusRequest:
+      type: object
+      required: [user_ids, status]
+      properties:
+        user_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ObjectId" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        reason: { type: string, maxLength: 200 }
+
+    BulkStatusResult:
+      type: object
+      required: [updated, failed]
+      properties:
+        updated:
+          type: array
+          items: { $ref: "#/components/schemas/ObjectId" }
+        failed:
+          type: array
+          items:
+            type: object
+            required: [user_id, reason]
+            properties:
+              user_id: { $ref: "#/components/schemas/ObjectId" }
+              reason:
+                { type: string, examples: ["본인 계정은 변경할 수 없습니다."] }
+
+    UserStats:
+      type: object
+      required:
+        [total, active, disabled, admin_count, new_today, new_last_7_days]
+      properties:
+        total: { type: integer }
+        active: { type: integer }
+        disabled: { type: integer }
+        admin_count: { type: integer }
+        new_today:
+          { type: integer, description: 오늘(Asia/Seoul 기준) 가입자 수 }
+        new_last_7_days: { type: integer }
+        by_provider:
+          type: object
+          description: provider별 연결 수
+          additionalProperties: { type: integer }
+          examples: [{ google: 120, kakao: 80 }]
+
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+
+    ValidationErrorBody:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: array
+          items:
+            type: object
+            required: [loc, msg, type]
+            properties:
+              loc:
+                type: array
+                items: { type: [string, integer] }
+              msg: { type: string }
+              type: { type: string }
+
+  responses:
+    Unauthorized:
+      description: 로그인하지 않았거나 토큰이 만료됨
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: 로그인이 필요합니다. }
+    Forbidden:
+      description: 관리자 권한이 없음
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: 관리자 권한이 필요합니다. }
+    NotFound:
+      description: 회원을 찾을 수 없음
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: 사용자를 찾을 수 없습니다. }
+    Conflict:
+      description: 비즈니스 규칙 위반 (본인 대상 작업, 마지막 admin 보호 등)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: 마지막 관리자는 변경할 수 없습니다. }
+    ValidationError:
+      description: 요청 형식 오류
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationErrorBody" }
