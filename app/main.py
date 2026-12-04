@@ -1,39 +1,63 @@
 # 표준 라이브러리
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 # 서드파티
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 # 내부 모듈
-# from app.core.database import engine
-# from app.users.exceptions import DuplicateEmailError
-# from app.users.router import router as users_router
-
+from app.core.config import settings
+from app.core.database import init_db
+from app.core.exceptions import (
+    BadRequestError,
+    ConflictError,
+    DomainError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from app.routers.admin_users.router import router as admin_users_router
+from app.routers.auth.router import router as auth_router
 from app.routers.llm.router import router as llm_router
+from app.routers.users.router import router as users_router
+
+ERROR_STATUS: dict[type[DomainError], int] = {
+    BadRequestError: status.HTTP_400_BAD_REQUEST,
+    UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
+    ForbiddenError: status.HTTP_403_FORBIDDEN,
+    NotFoundError: status.HTTP_404_NOT_FOUND,
+    ConflictError: status.HTTP_409_CONFLICT,
+}
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    client = await init_db()
     yield
-    # await engine.dispose()
+    await client.close()
 
-app = FastAPI(lifespan=lifespan)
 
-# 프론트엔드(React, Vue 등) 연동을 위한 CORS 설정
+app = FastAPI(title="coopsense API", version="0.1.0", lifespan=lifespan)
+
+# 쿠키 인증을 쓰므로 허용할 프론트엔드 주소를 명시한다.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # 실제 운영 시에는 프론트엔드 도메인으로 제한하세요
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router( llm_router, prefix="/api/v1")
+app.include_router(llm_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
+app.include_router(users_router, prefix="/api/v1")
+app.include_router(admin_users_router, prefix="/api/v1")
 
-# app.include_router(users_router, prefix="/api/v1")
 
-# @app.exception_handler(DuplicateEmailError)
-# async def handle_duplicate(request: Request, exc: DuplicateEmailError):
-#     return JSONResponse(status_code=409, content={"detail": "이미 사용 중인 이메일입니다."})
+@app.exception_handler(DomainError)
+async def handle_domain_error(request: Request, exc: DomainError) -> JSONResponse:
+    return JSONResponse(
+        status_code=ERROR_STATUS[type(exc)], content={"detail": exc.message}
+    )

@@ -1,17 +1,34 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # 루트에서 실행하므로 app/.env를 기본으로 읽고, 루트 .env가 있으면 그 값을 우선한다.
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=("app/.env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
 
-    database_url: str
-    db_echo: bool = False
-    db_pool_size: int = 5
-    db_max_overflow: int = 10
+    # MongoDB
+    mongodb_url: str = "mongodb://localhost:27017"
+    mongodb_db: str = "coopsense"
+
+    # 토큰과 쿠키
+    jwt_secret_key: str = Field(min_length=32)
+    access_token_minutes: int = 15
+    refresh_token_days: int = 14
+    cookie_secure: bool = True
+
+    # 구글 로그인
+    google_client_id: str = Field(min_length=1)
+    google_client_secret: str = Field(min_length=1)
+    google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
+
+    # 프론트엔드
+    frontend_url: str = "http://localhost:3000"
+    # CORS와 Origin 검증에서 허용할 주소 (환경 변수에는 JSON 배열로 적는다)
+    allowed_origins: list[str] = ["http://localhost:3000", "http://localhost:8000"]
 
 
 settings = Settings()
