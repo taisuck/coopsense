@@ -1,12 +1,12 @@
 # Database (MongoDB)
 
-> 원본은 코드(`app/auth/models.py`)이며, 이 문서는 설계 의도와 규칙을 설명한다.
+> 원본은 코드(`app/routers/auth/models.py`)이며, 이 문서는 설계 의도와 규칙을 설명한다.
 > 모델을 바꾸면 이 문서도 같은 PR에서 갱신한다.
 
 ## 개요
 
 - DB: MongoDB, 데이터베이스명 `coopsense` (환경 변수 `MONGODB_DB`)
-- 접근: Beanie ODM (PyMongo Async 기반), 모델은 `app/auth/models.py`
+- 접근: Beanie ODM (PyMongo Async 기반), 모델은 `app/routers/auth/models.py`
 - 초기화: `app/core/database.py`의 `init_db()`가 앱 시작 시 호출되며 인덱스도 이때 생성된다.
 - 시간은 모두 UTC `datetime`으로 저장한다.
 
@@ -33,6 +33,7 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 | `picture`        | string \| null             |      | 프로필 이미지 URL                         |
 | `role`           | `"user"` \| `"admin"`      | O    | 권한 (기본 `user`)                        |
 | `status`         | `"active"` \| `"disabled"` | O    | 계정 상태 (기본 `active`)                 |
+| `disabled_reason` | string \| null           |      | 비활성화 사유 (활성 상태이면 null)        |
 | `schema_version` | int                        | O    | 스키마 버전 (현재 1)                      |
 | `created_at`     | datetime                   | O    | 생성 시각                                 |
 | `updated_at`     | datetime                   | O    | 수정 시각                                 |
@@ -91,6 +92,7 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 | ------------ | ---------------------------- | --------------------------------- |
 | `token_hash` | unique                       | 갱신 요청 시 조회                 |
 | `expires_at` | TTL (`expireAfterSeconds=0`) | 만료된 문서를 MongoDB가 자동 삭제 |
+| `user_id`    |                              | 사용자별 토큰 폐기와 집계         |
 
 **규칙**
 
@@ -110,3 +112,4 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 | 날짜       | 변경 내용                                     | schema_version |
 | ---------- | --------------------------------------------- | -------------- |
 | 2026-12-03 | 최초 작성 (users, identities, refresh_tokens) | 1              |
+| 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1 |
