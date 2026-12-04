@@ -58,3 +58,4 @@ app/
 ## 참고 문서
 
 - DB 스키마와 인덱스: @docs/database.md
+- openapi 스펙: @docs/openapi.yml, @docs/openapi-admin.yml
