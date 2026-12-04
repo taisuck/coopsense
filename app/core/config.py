@@ -26,9 +26,9 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
 
     # 프론트엔드
-    frontend_url: str = "http://localhost:3000"
+    frontend_url: str = "http://localhost:5173"
     # CORS와 Origin 검증에서 허용할 주소 (환경 변수에는 JSON 배열로 적는다)
-    allowed_origins: list[str] = ["http://localhost:3000", "http://localhost:8000"]
+    allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:8000"]
 
 
 settings = Settings()
