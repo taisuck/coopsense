@@ -4,6 +4,8 @@ from collections.abc import AsyncGenerator
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from app.routers.auth.dependencies import CurrentUserDep
+from app.routers.auth.schemas import ErrorResponse
 from app.routers.llm.schemas import ChatRequest
 from app.routers.llm.service import LlmService, LlmServiceDep
 
@@ -20,10 +22,16 @@ async def sse_generator(service: LlmService, question: str) -> AsyncGenerator[st
     yield "data: [DONE]\n\n"
 
 
-@router.post("/stream", operation_id="chatStream", summary="질문에 대한 답변 스트리밍")
+@router.post(
+    "/stream",
+    operation_id="chatStream",
+    summary="질문에 대한 답변 스트리밍",
+    responses={401: {"model": ErrorResponse}},
+)
 async def chat_stream(
-    request: ChatRequest, service: LlmServiceDep
+    request: ChatRequest, service: LlmServiceDep, _user: CurrentUserDep
 ) -> StreamingResponse:
+    """로그인한 활성 사용자만 질문할 수 있다."""
     return StreamingResponse(
         sse_generator(service, request.question),
         media_type="text/event-stream",
