@@ -9,7 +9,7 @@ describe('라우팅과 로그인 확인', () => {
   it('로그인하지 않았으면 로그인 화면으로 보낸다', async () => {
     mockApi({ 'GET /users/me': [401, { detail: '로그인이 필요합니다.' }], 'POST /auth/refresh': [401] })
     const { router } = renderRoute('/dashboard')
-    expect(await screen.findByRole('link', { name: 'Google로 계속하기' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Google 계정으로 로그인' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
   })
 
@@ -56,7 +56,7 @@ describe('라우팅과 로그인 확인', () => {
     })
     const { user, router } = renderRoute('/dashboard')
     await user.click(await screen.findByRole('button', { name: '로그아웃' }))
-    expect(await screen.findByRole('link', { name: 'Google로 계속하기' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Google 계정으로 로그인' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
     expect(calls.some((c) => c.method === 'POST' && c.path === '/auth/logout')).toBe(true)
   })
