@@ -1,0 +1,15 @@
+# config.yml의 예시. 복사해서 config.yml로 쓴다.
+
+kis:
+  base_url: "https://openapi.koreainvestment.com:9443" #
+  app_key: "발급받은-appkey" #
+  app_secret: "발급받은-appsecret" #
+  token_cache_path: ".token_cache.json" # 발급한 access token 보관 위치. 재시작 후에도 재사용해 재발급 호출 제한을 피한다.
+  timeout: 10s
+
+market: # 장 운영 시간. KST(Asia/Seoul) 기준으로 해석한다.
+  open: "09:00"
+  close: "15:30"
+
+collect: # 수집 주기
+  interval: 30s
