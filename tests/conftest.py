@@ -50,7 +50,13 @@ def drop_test_db() -> Iterator[None]:
 @pytest.fixture
 def db() -> Database:
     database = mongo[DB_NAME]
-    for name in ("users", "identities", "refresh_tokens"):
+    for name in (
+        "users",
+        "identities",
+        "refresh_tokens",
+        "stocks",
+        "watchlist_stocks",
+    ):
         database[name].delete_many({})
     return database
 

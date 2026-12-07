@@ -5,6 +5,8 @@ from pymongo import AsyncMongoClient
 
 from app.core.config import settings
 from app.routers.auth.models import Identity, RefreshToken, User
+from app.routers.stocks.models import Stock
+from app.routers.watchlist.models import WatchlistStock
 
 
 async def init_db() -> AsyncMongoClient[dict[str, Any]]:
@@ -14,6 +16,6 @@ async def init_db() -> AsyncMongoClient[dict[str, Any]]:
     )
     await init_beanie(
         database=client[settings.mongodb_db],
-        document_models=[User, Identity, RefreshToken],
+        document_models=[User, Identity, RefreshToken, Stock, WatchlistStock],
     )
     return client
