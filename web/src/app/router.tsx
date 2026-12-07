@@ -7,6 +7,7 @@ import SocialProvidersPage from '../pages/socialProviders/SocialProvidersPage.ts
 import SocialSignupPage from '../pages/socialSignup/SocialSignupPage.tsx'
 import UserDetailPage from '../pages/users/UserDetailPage.tsx'
 import UserListPage from '../pages/users/UserListPage.tsx'
+import WatchlistPage from '../pages/watchlist/WatchlistPage.tsx'
 import { AppLayout, type RouteHandle } from '../shared/components/layout/AppLayout.tsx'
 import { ROUTES } from '../shared/constants/routes.ts'
 
@@ -21,6 +22,7 @@ export const routes: RouteObject[] = [
     element: <AppLayout />,
     children: [
       { path: ROUTES.dashboard, element: <DashboardPage />, handle: crumb('대시보드') },
+      { path: ROUTES.watchlist, element: <WatchlistPage />, handle: crumb('관심주식') },
       { path: ROUTES.users, element: <UserListPage />, handle: crumb('사용자 관리') },
       { path: '/users/:userId', element: <UserDetailPage />, handle: crumb('사용자 상세') },
       { path: ROUTES.roles, element: <RolesPage />, handle: crumb('역할 · 권한') },

@@ -3,7 +3,7 @@ import { PageHeader } from '../../shared/components/PageHeader.tsx'
 import { LoadError, Loading } from '../../shared/components/QueryState.tsx'
 import { StatGrid } from '../../shared/components/StatCard.tsx'
 import { UserFilter } from './components/UserFilter.tsx'
-import { UserPagination } from './components/UserPagination.tsx'
+import { PagePagination } from '../../shared/components/PagePagination.tsx'
 import { UserTable } from './components/UserTable.tsx'
 import { useUsers, useUserStats } from './hooks/useUsers.ts'
 import { useUserFilterStore } from './stores/useUserFilterStore.ts'
@@ -69,7 +69,7 @@ export default function UserListPage() {
             <span className="small text-body-secondary">
               전체 {total}명 중 {rows.length}명 표시
             </span>
-            <UserPagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
+            <PagePagination page={page} pageCount={Math.max(1, Math.ceil(total / PAGE_SIZE))} onChange={setPage} />
           </div>
         </Card.Body>
       </Card>

@@ -1,4 +1,5 @@
-import { Nav } from 'react-bootstrap'
+import { useState } from 'react'
+import { Collapse, Nav } from 'react-bootstrap'
 import { NavLink } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes.ts'
 import type { Me } from '../../types/user.ts'
@@ -6,14 +7,29 @@ import { initialOf } from '../../utils/format.ts'
 import { BrandLogo } from '../BrandLogo.tsx'
 import { Icon } from '../Icon.tsx'
 
-interface MenuItem {
+interface MenuLink {
   to: string
   label: string
   icon: string
 }
 
+// 하위 메뉴를 펼치고 접는 묶음
+interface MenuFolder {
+  label: string
+  icon: string
+  children: MenuLink[]
+}
+
+type MenuItem = MenuLink | MenuFolder
+
 const MENU: { group: string; items: MenuItem[] }[] = [
-  { group: '개요', items: [{ to: ROUTES.dashboard, label: '대시보드', icon: 'grid-1x2' }] },
+  {
+    group: '개요',
+    items: [
+      { to: ROUTES.dashboard, label: '대시보드', icon: 'grid-1x2' },
+      { label: '주식', icon: 'graph-up', children: [{ to: ROUTES.watchlist, label: '관심주식', icon: 'star-fill' }] },
+    ],
+  },
   {
     group: '사용자',
     items: [
@@ -23,6 +39,49 @@ const MENU: { group: string; items: MenuItem[] }[] = [
   },
   { group: '인증', items: [{ to: ROUTES.socialProviders, label: '소셜 인증 설정', icon: 'key' }] },
 ]
+
+function MenuLinkItem({ item, indent = false }: { item: MenuLink; indent?: boolean }) {
+  return (
+    <Nav.Link
+      as={NavLink}
+      to={item.to}
+      className="d-flex align-items-center gap-2 link-dark"
+      style={indent ? { paddingLeft: '2.25rem' } : undefined}
+    >
+      <Icon name={item.icon} />
+      <span>{item.label}</span>
+    </Nav.Link>
+  )
+}
+
+function MenuFolderItem({ folder }: { folder: MenuFolder }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <div>
+      <button
+        type="button"
+        className="btn w-100 d-flex align-items-center gap-2 px-3 py-2 fw-medium text-body border-0"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name={folder.icon} />
+        <span>{folder.label}</span>
+        <span className="ms-auto">
+          <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />
+        </span>
+      </button>
+      <Collapse in={open}>
+        <div>
+          <div className="d-flex flex-column gap-1 mt-1">
+            {folder.children.map((child) => (
+              <MenuLinkItem key={child.to} item={child} indent />
+            ))}
+          </div>
+        </div>
+      </Collapse>
+    </div>
+  )
+}
 
 export function Sidebar({ me }: { me: Me }) {
   return (
@@ -34,12 +93,9 @@ export function Sidebar({ me }: { me: Me }) {
         {MENU.map((section) => (
           <div key={section.group} className="d-flex flex-column gap-1">
             <div className="px-3 pt-3 pb-1 small fw-bold text-body-secondary">{section.group}</div>
-            {section.items.map((item) => (
-              <Nav.Link key={item.to} as={NavLink} to={item.to} className="d-flex align-items-center gap-2 link-dark">
-                <Icon name={item.icon} />
-                <span>{item.label}</span>
-              </Nav.Link>
-            ))}
+            {section.items.map((item) =>
+              'children' in item ? <MenuFolderItem key={item.label} folder={item} /> : <MenuLinkItem key={item.to} item={item} />,
+            )}
           </div>
         ))}
       </Nav>
