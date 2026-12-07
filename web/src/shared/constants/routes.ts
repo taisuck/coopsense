@@ -6,6 +6,7 @@ export const ROUTES = {
   dashboard: '/dashboard',
   users: '/users',
   userDetail: (userId: string) => `/users/${encodeURIComponent(userId)}`,
+  watchlist: '/stocks/watchlist',
   roles: '/roles',
   socialProviders: '/settings/social',
 } as const
