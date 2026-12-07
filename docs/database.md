@@ -24,20 +24,20 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 
 서비스의 사용자. 프로필과 권한을 가진다.
 
-| 필드             | 타입                       | 필수 | 설명                                      |
-| ---------------- | -------------------------- | ---- | ----------------------------------------- |
-| `_id`            | ObjectId                   | O    | 기본 키                                   |
-| `email`          | string \| null             |      | 소셜 계정에서 받은 이메일. 없을 수 있음   |
-| `email_verified` | bool                       | O    | provider가 검증한 이메일인지 (기본 false) |
-| `name`           | string \| null             |      | 표시 이름                                 |
-| `picture`        | string \| null             |      | 프로필 이미지 URL                         |
-| `role`           | `"user"` \| `"admin"`      | O    | 권한 (기본 `user`)                        |
-| `status`         | `"active"` \| `"disabled"` | O    | 계정 상태 (기본 `active`)                 |
-| `disabled_reason` | string \| null           |      | 비활성화 사유 (활성 상태이면 null)        |
-| `schema_version` | int                        | O    | 스키마 버전 (현재 1)                      |
-| `created_at`     | datetime                   | O    | 생성 시각                                 |
-| `updated_at`     | datetime                   | O    | 수정 시각                                 |
-| `last_login_at`  | datetime \| null           |      | 마지막 로그인 시각                        |
+| 필드              | 타입                       | 필수 | 설명                                      |
+| ----------------- | -------------------------- | ---- | ----------------------------------------- |
+| `_id`             | ObjectId                   | O    | 기본 키                                   |
+| `email`           | string \| null             |      | 소셜 계정에서 받은 이메일. 없을 수 있음   |
+| `email_verified`  | bool                       | O    | provider가 검증한 이메일인지 (기본 false) |
+| `name`            | string \| null             |      | 표시 이름                                 |
+| `picture`         | string \| null             |      | 프로필 이미지 URL                         |
+| `role`            | `"user"` \| `"admin"`      | O    | 권한 (기본 `user`)                        |
+| `status`          | `"active"` \| `"disabled"` | O    | 계정 상태 (기본 `active`)                 |
+| `disabled_reason` | string \| null             |      | 비활성화 사유 (활성 상태이면 null)        |
+| `schema_version`  | int                        | O    | 스키마 버전 (현재 1)                      |
+| `created_at`      | datetime                   | O    | 생성 시각                                 |
+| `updated_at`      | datetime                   | O    | 수정 시각                                 |
+| `last_login_at`   | datetime \| null           |      | 마지막 로그인 시각                        |
 
 **인덱스**
 
@@ -99,6 +99,40 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 - 갱신 시 기존 토큰을 폐기하고 새로 발급한다 (rotation).
 - 폐기된 토큰이 다시 사용되면 탈취로 간주하고 해당 사용자의 토큰을 모두 폐기한다.
 
+## stocks
+
+한국투자증권의 주식 종목
+
+| 필드   | 타입           | 필수 | 설명      |
+| ------ | -------------- | ---- | --------- |
+| `_id`  | ObjectId       | O    | 기본 키   |
+| `name` | string \| null |      | 표시 이름 |
+| `code` | string \| null |      | 주식 코드 |
+
+**인덱스**
+
+| 키     | 옵션   | 이유                                      |
+| ------ | ------ | ----------------------------------------- |
+| `code` | unique | 같은 주식 코드가 두 번 등록되지 않도록 함 |
+
+## watchlist_stocks
+
+사용자별 관심 주식종목
+
+| 필드         | 타입           | 필수 | 설명             |
+| ------------ | -------------- | ---- | ---------------- |
+| `_id`        | ObjectId       | O    | 기본 키          |
+| `user_id`    | ObjectId       | O    | `users._id` 참조 |
+| `name`       | string \| null |      | 표시 이름        |
+| `code`       | string \| null |      | 주식 코드        |
+| `created_at` | datetime       | O    | 발급 시각        |
+
+**인덱스**
+
+| 키                | 옵션   | 이유                                                  |
+| ----------------- | ------ | ----------------------------------------------------- |
+| `(user_id, code)` | unique | 한 사용자가 같은 주식 코드를 두 번 등록하지 않도록 함 |
+
 ## 설계 원칙
 
 - 새 필드는 기본값이 있는 선택 필드로 추가해 기존 문서와 호환시킨다.
@@ -109,7 +143,7 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 
 ## 변경 이력
 
-| 날짜       | 변경 내용                                     | schema_version |
-| ---------- | --------------------------------------------- | -------------- |
-| 2026-12-03 | 최초 작성 (users, identities, refresh_tokens) | 1              |
-| 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1 |
+| 날짜       | 변경 내용                                                 | schema_version |
+| ---------- | --------------------------------------------------------- | -------------- |
+| 2026-12-03 | 최초 작성 (users, identities, refresh_tokens)             | 1              |
+| 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1              |
