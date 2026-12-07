@@ -17,6 +17,7 @@ tags:
     description: 사내 문서 기반 질의응답
 
 paths:
+  ## 인증 관련 api
   /auth/google/login:
     get:
       tags: [auth]
@@ -88,6 +89,7 @@ paths:
         "204":
           description: refresh 토큰 폐기 및 쿠키 삭제
 
+  ## 사용자 관련 api
   /users/me:
     get:
       tags: [users]
@@ -104,6 +106,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  ## llm 관련 api
   /llm/stream:
     post:
       tags: [llm]
@@ -144,6 +147,71 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+
+  ## stock 관련 api
+  /stocks:
+    get:
+      tags: [stocks]
+      operationId: listStocks
+      summary: 주식 목록 조회
+      description: MongoDB stock 컬렉션 기반. _id, name, code 필드만 반환한다.
+      responses:
+        "200":
+          description: 주식 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Stock" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /watchlist/stocks:
+    get:
+      tags: [watchlist]
+      operationId: listWatchlistStocks
+      summary: 관심 주식 목록 조회
+      description: 로그인한 사용자의 관심 주식 목록을 반환한다.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: 관심 주식 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Stock" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [watchlist]
+      operationId: addWatchlistStock
+      summary: 관심 주식 추가
+      description: 로그인한 사용자의 관심 주식 목록에 주식을 추가한다.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: 주식 코드 (MongoDB stock 컬렉션의 code)
+      responses:
+        "204":
+          description: 관심 주식 추가 성공
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 주식 코드가 존재하지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
 components:
   securitySchemes:
@@ -222,6 +290,25 @@ components:
                 items: { type: [string, integer] }
               msg: { type: string }
               type: { type: string }
+
+    # MongoDB stock 컬렉션 (_id, name, code, created_at) 기반
+    Stock:
+      type: object
+      required:
+        - id
+        - name
+        - code
+      properties:
+        id:
+          type: string
+          description: 키값 (MongoDB ObjectId의 hex 문자열)
+          pattern: "^[0-9a-f]{24}$"
+        name:
+          type: string
+          description: 주식 이름
+        code:
+          type: string
+          description: 주식 코드 (unique)
 
     Error:
       type: object
