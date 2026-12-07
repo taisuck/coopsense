@@ -21,7 +21,9 @@ from app.core.exceptions import (
 from app.routers.admin_users.router import router as admin_users_router
 from app.routers.auth.router import router as auth_router
 from app.routers.llm.router import router as llm_router
+from app.routers.stocks.router import router as stocks_router
 from app.routers.users.router import router as users_router
+from app.routers.watchlist.router import router as watchlist_router
 
 ERROR_STATUS: dict[type[DomainError], int] = {
     BadRequestError: status.HTTP_400_BAD_REQUEST,
@@ -54,6 +56,8 @@ app.include_router(llm_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(admin_users_router, prefix="/api/v1")
+app.include_router(stocks_router, prefix="/api/v1")
+app.include_router(watchlist_router, prefix="/api/v1")
 
 
 @app.exception_handler(DomainError)
