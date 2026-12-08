@@ -13,3 +13,20 @@ market: # 장 운영 시간. KST(Asia/Seoul) 기준으로 해석한다.
 
 collect: # 수집 주기
   interval: 30s
+
+log:
+  # debug | info | warn | error. 실행 시 -log-level 플래그를 주면 그 값이 우선한다.
+  level: debug
+  # 날짜(KST)별 로그 파일 stockagent-YYYY-MM-DD.log 를 이 디렉터리에 남긴다.
+  dir: "logs"
+
+api:
+  url: "http://127.0.0.1:8000"
+  timeout: 10s
+  api_key: ""
+
+vm:
+  url: "http://localhost:8428/api/v1/import/prometheus" # victoriametrics import 엔드포인트 전체 주소 (/api/v1/import/prometheus 까지)
+  username: "" # victoriametrics username
+  password: "" # victoriametrics password
+  timeout: 10s

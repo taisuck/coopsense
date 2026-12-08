@@ -36,13 +36,19 @@ stock-agent/
 ├── scripts/                 #  크로스 빌드 스크립트 (결과는 output/)
 ├── logs/                    #  날짜별 로그 파일 stockagent-YYYY-MM-DD.log (-log-dir로 변경, 커밋하지 않는다)
 └── src/
-    ├── main.go              #  앱의 시작. 장 이벤트를 받아 개장일 확인과 수집을 하는 collector
+    ├── main.go              #  앱의 시작. 설정·로거·클라이언트를 만들고 장 이벤트를 돌린다
+    ├── collector.go         #  장 이벤트 처리. 개장일 확인, 수집 종목 받기, 종목별 현재가 조회 후 VictoriaMetrics 기록
+    ├── metrics.go           #  시세를 Prometheus exposition 포맷(kr_stock_*)으로 변환
     ├── config.go            #  config.yml 읽기와 값 검사
     ├── market_event.go      #  장 시작시간과 장 종료 시간의 이벤트 핸들러, 장 중 interval마다 process 호출
+    ├── api/                 #  coopsense 백엔드 API 클라이언트
+    │   └── client.go        #  관심 주식 목록 (WatchlistStocks)
     ├── kis/                 #  한국투자증권 Open API 클라이언트
     │   ├── client.go        #  access token 발급·캐시, 공통 GET 요청
     │   ├── holiday.go       #  국내휴장일조회 (IsOpenDay)
     │   └── quote.go         #  주식 현재가 시세 (Quote)
+    ├── vm/                  #  VictoriaMetrics 클라이언트 (package vmpush)
+    │   └── client.go        #  Prometheus import 엔드포인트로 push, HTTP Basic 인증
     └── logging/             #  로그
         ├── logger.go        #  로거 생성 (콘솔 + 날짜별 파일)
         └── daily.go         #  로그 레벨 파싱, 날짜가 바뀌면 새 파일로 넘어가는 DailyFile
@@ -68,6 +74,23 @@ market: # 장 운영 시간. KST(Asia/Seoul) 기준으로 해석한다.
 
 collect: # 수집 주기
   interval: 30s
+
+log:
+  # debug | info | warn | error. 실행 시 -log-level 플래그를 주면 그 값이 우선한다.
+  level: debug
+  # 날짜(KST)별 로그 파일 stockagent-YYYY-MM-DD.log 를 이 디렉터리에 남긴다.
+  dir: "logs"
+
+api: # coopsense 백엔드. 장이 열린 날 수집할 종목(관심 주식)을 받아온다.
+  url: "http://127.0.0.1:8000" # 기본 주소. /api/v1/watchlist/stocks 를 붙여 호출한다.
+  timeout: 10s
+  api_key: "" # 비어 있지 않으면 X-API-Key 헤더로 보낸다.
+
+vm:
+  url: "http://localhost:8428/api/v1/import/prometheus" # victoriametrics import 엔드포인트 전체 주소 (/api/v1/import/prometheus 까지)
+  username: "" # victoriametrics username
+  password: "" # victoriametrics password
+  timeout: 10s
 
 ```
 
