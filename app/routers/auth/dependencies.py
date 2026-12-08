@@ -43,6 +43,23 @@ async def get_current_user(
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 
+async def get_optional_user(
+    token: Annotated[str | None, Security(access_cookie)],
+    users: Annotated[UserRepository, Depends()],
+) -> User | None:
+    """로그인하지 않았으면 None을 돌려준다.
+
+    토큰이 있는데 잘못되었거나 만료되었으면 get_current_user처럼 401을 낸다.
+    클라이언트가 401을 받아야 토큰을 다시 발급받기 때문이다.
+    """
+    if not token:
+        return None
+    return await get_current_user(token, users)
+
+
+OptionalUserDep = Annotated[User | None, Depends(get_optional_user)]
+
+
 async def get_admin_user(request: Request, user: CurrentUserDep) -> User:
     """관리자인지, 변경 요청이라면 허용된 화면에서 왔는지(CSRF) 확인한다."""
     if user.role != "admin":

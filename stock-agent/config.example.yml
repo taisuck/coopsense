@@ -1,0 +1,32 @@
+# config.yml의 예시. 복사해서 config.yml로 쓴다.
+
+kis:
+  base_url: "https://openapi.koreainvestment.com:9443" #
+  app_key: "발급받은-appkey" #
+  app_secret: "발급받은-appsecret" #
+  token_cache_path: ".token_cache.json" # 발급한 access token 보관 위치. 재시작 후에도 재사용해 재발급 호출 제한을 피한다.
+  timeout: 10s
+
+market: # 장 운영 시간. KST(Asia/Seoul) 기준으로 해석한다.
+  open: "09:00"
+  close: "15:30"
+
+collect: # 수집 주기
+  interval: 30s
+
+log:
+  # debug | info | warn | error. 실행 시 -log-level 플래그를 주면 그 값이 우선한다.
+  level: debug
+  # 날짜(KST)별 로그 파일 stockagent-YYYY-MM-DD.log 를 이 디렉터리에 남긴다.
+  dir: "logs"
+
+api:
+  url: "http://127.0.0.1:8000"
+  timeout: 10s
+  api_key: ""
+
+vm:
+  url: "http://localhost:8428/api/v1/import/prometheus" # victoriametrics import 엔드포인트 전체 주소 (/api/v1/import/prometheus 까지)
+  username: "" # victoriametrics username
+  password: "" # victoriametrics password
+  timeout: 10s
