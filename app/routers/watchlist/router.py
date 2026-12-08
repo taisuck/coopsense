@@ -1,6 +1,7 @@
+from beanie import PydanticObjectId
 from fastapi import APIRouter, status
 
-from app.routers.auth.dependencies import CurrentUserDep
+from app.routers.auth.dependencies import CurrentUserDep, OptionalUserDep
 from app.routers.auth.schemas import ErrorResponse
 from app.routers.stocks.schemas import StockRead
 from app.routers.watchlist.schemas import WatchlistStockCreate
@@ -12,6 +13,9 @@ router = APIRouter(
     responses={401: {"model": ErrorResponse}},
 )
 
+# 로그인하지 않고 관심 주식 목록을 요청하면 이 사용자의 목록을 돌려준다.
+DEFAULT_WATCHLIST_USER_ID = PydanticObjectId("6b13c744939482a011eebcbc")
+
 
 @router.get(
     "/stocks",
@@ -20,9 +24,10 @@ router = APIRouter(
     response_model=list[StockRead],
 )
 async def list_watchlist_stocks(
-    user: CurrentUserDep, service: WatchlistServiceDep
+    user: OptionalUserDep, service: WatchlistServiceDep
 ) -> list[StockRead]:
-    return await service.list_stocks(user)
+    user_id = user.id if user is not None else DEFAULT_WATCHLIST_USER_ID
+    return await service.list_stocks(user_id)
 
 
 @router.post(

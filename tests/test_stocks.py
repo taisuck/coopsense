@@ -47,12 +47,50 @@ def user(client, db):
 
 @pytest.mark.parametrize(
     ("method", "url"),
-    [("get", STOCKS_URL), ("get", WATCHLIST_URL), ("post", WATCHLIST_URL)],
+    [("get", STOCKS_URL), ("post", WATCHLIST_URL)],
 )
 def test_requires_session(client, db, method, url):
     response = client.request(method, url, json={"code": "005930"})
     assert response.status_code == 401
     assert response.json() == {"detail": "로그인이 필요합니다."}
+
+
+DEFAULT_USER_ID = ObjectId("6b13c744939482a011eebcbc")
+
+
+def add_watchlist(db, user_id, code, name):
+    db.watchlist_stocks.insert_one(
+        {
+            "user_id": user_id,
+            "code": code,
+            "name": name,
+            "created_at": datetime.now(UTC),
+        }
+    )
+
+
+def test_watchlist_without_session_returns_default_user(client, db):
+    add_watchlist(db, DEFAULT_USER_ID, "005930", "삼성전자")
+    add_watchlist(db, ObjectId(), "000660", "SK하이닉스")
+
+    response = client.get(WATCHLIST_URL)
+
+    assert response.status_code == 200
+    assert [s["code"] for s in response.json()] == ["005930"]
+
+
+def test_watchlist_with_session_returns_own_list(client, db, user):
+    add_watchlist(db, DEFAULT_USER_ID, "005930", "삼성전자")
+    add_watchlist(db, user, "000660", "SK하이닉스")
+
+    response = client.get(WATCHLIST_URL)
+
+    assert [s["code"] for s in response.json()] == ["000660"]
+
+
+def test_watchlist_with_invalid_token_is_rejected(client, db):
+    client.headers.update({"cookie": "access_token=invalid"})
+    assert client.get(WATCHLIST_URL).status_code == 401
 
 
 def test_disabled_user_is_rejected(client, db):
