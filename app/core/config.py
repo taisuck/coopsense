@@ -30,5 +30,9 @@ class Settings(BaseSettings):
     # CORS와 Origin 검증에서 허용할 주소 (환경 변수에는 JSON 배열로 적는다)
     allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:8000"]
 
+    # 로그 (DEBUG, INFO, WARNING, ERROR). 날짜별 파일 coopsense-YYYY-MM-DD.log 를 log_dir에 남긴다.
+    log_level: str = "INFO"
+    log_dir: str = "logs"
+
 
 settings = Settings()

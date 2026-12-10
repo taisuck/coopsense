@@ -1,6 +1,7 @@
 import os
 import secrets
 import sys
+import tempfile
 from collections.abc import Iterator
 from types import ModuleType
 
@@ -27,6 +28,8 @@ os.environ.update(
     FRONTEND_URL="http://localhost:3000",
     ALLOWED_ORIGINS='["http://localhost:3000"]',
     COOKIE_SECURE="true",
+    # 테스트 로그가 실제 logs/ 폴더에 섞이지 않게 임시 폴더에 남긴다.
+    LOG_DIR=tempfile.mkdtemp(prefix="coopsense-test-logs-"),
 )
 
 # 무거운 AI 모델을 불러오지 않도록 대체한다.
