@@ -236,6 +236,32 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: 이미 관심 주식에 등록된 종목입니다. }
 
+  /watchlist/stocks/{code}:
+    delete:
+      tags: [watchlist]
+      operationId: removeWatchlistStock
+      summary: 관심 주식 삭제
+      description: 로그인한 사용자의 관심 주식 목록에서 주식을 뺀다. 다른 사용자의 목록에는 영향이 없다.
+      security:
+        - accessCookie: []
+      parameters:
+        - name: code
+          in: path
+          required: true
+          description: 삭제할 주식 코드
+          schema: { type: string, minLength: 1 }
+      responses:
+        "204":
+          description: 관심 주식 삭제 성공
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 관심 주식에 등록되지 않은 코드
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: 관심 주식에 등록되지 않은 종목입니다. }
+
   ## API 키 관련 api
   # 키 관리는 로그인(access_token 쿠키)으로만 한다. 발급된 키는 다른 API를 X-API-Key로 호출할 때 쓴다.
   /api-keys:

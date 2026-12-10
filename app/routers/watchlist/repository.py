@@ -22,3 +22,10 @@ class WatchlistRepository:
         except DuplicateKeyError:
             return False
         return True
+
+    async def delete(self, user_id: PydanticObjectId, code: str) -> bool:
+        """지우고 True를 돌려준다. 목록에 없는 코드면 False."""
+        result = await WatchlistStock.get_pymongo_collection().delete_one(
+            {"user_id": user_id, "code": code}
+        )
+        return result.deleted_count > 0

@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Path, status
 
 from app.routers.api_keys.dependencies import optional_api_key_user
 from app.routers.auth.dependencies import CurrentUserDep, OptionalUserDep
@@ -50,3 +50,18 @@ async def add_watchlist_stock(
     data: WatchlistStockCreate, user: CurrentUserDep, service: WatchlistServiceDep
 ) -> None:
     await service.add(user, data.code)
+
+
+@router.delete(
+    "/stocks/{code}",
+    operation_id="removeWatchlistStock",
+    summary="관심 주식 삭제",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"model": ErrorResponse}},
+)
+async def remove_watchlist_stock(
+    code: Annotated[str, Path(min_length=1, description="삭제할 주식 코드")],
+    user: CurrentUserDep,
+    service: WatchlistServiceDep,
+) -> None:
+    await service.remove(user, code)
