@@ -28,6 +28,17 @@ function setup(initial: string[] = [], extra: Record<string, MockHandler> = {}) 
       codes.push(code)
       return [204]
     },
+    ...Object.fromEntries(
+      STOCKS.map((s) => [
+        `DELETE /watchlist/stocks/${s.code}`,
+        (): [number, unknown?] => {
+          const i = codes.indexOf(s.code)
+          if (i < 0) return [404, { detail: '관심 주식에 등록되지 않은 종목입니다.' }]
+          codes.splice(i, 1)
+          return [204]
+        },
+      ]),
+    ),
     ...extra,
   })
   return { ...api, codes }
@@ -115,5 +126,31 @@ describe('WatchlistPage', () => {
     await user.click(screen.getByRole('button', { name: '관심주식으로 등록' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('주식을 찾을 수 없습니다.')
     expect(screen.getByRole('combobox', { name: '한국투자증권 종목 검색' })).toHaveValue('카카오 (035720)')
+  })
+
+  it('목록에서 종목을 삭제한다', async () => {
+    const { calls, codes } = setup(['005930', '000660'])
+    const { user } = renderRoute('/stocks/watchlist')
+    await user.click(await screen.findByRole('button', { name: 'SK하이닉스 삭제' }))
+
+    expect(await screen.findByText('SK하이닉스을(를) 관심주식에서 삭제했습니다.')).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'DELETE' && c.path === '/watchlist/stocks/000660')).toBe(true)
+    await waitFor(() => expect(bodyRows()).toHaveLength(1))
+    expect(within(bodyRows()[0]).getByText('삼성전자')).toBeInTheDocument()
+    expect(codes).toEqual(['005930'])
+  })
+
+  it('마지막 종목을 삭제하면 안내 문구를 보여준다', async () => {
+    setup(['005930'])
+    const { user } = renderRoute('/stocks/watchlist')
+    await user.click(await screen.findByRole('button', { name: '삼성전자 삭제' }))
+    expect(await screen.findByText(/등록된 관심주식이 없습니다/)).toBeInTheDocument()
+  })
+
+  it('서버가 삭제를 거절하면 사유를 보여준다', async () => {
+    setup(['005930'], { 'DELETE /watchlist/stocks/005930': [404, { detail: '관심 주식에 등록되지 않은 종목입니다.' }] })
+    const { user } = renderRoute('/stocks/watchlist')
+    await user.click(await screen.findByRole('button', { name: '삼성전자 삭제' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('관심 주식에 등록되지 않은 종목입니다.')
   })
 })

@@ -47,7 +47,11 @@ def user(client, db):
 
 @pytest.mark.parametrize(
     ("method", "url"),
-    [("get", STOCKS_URL), ("post", WATCHLIST_URL)],
+    [
+        ("get", STOCKS_URL),
+        ("post", WATCHLIST_URL),
+        ("delete", f"{WATCHLIST_URL}/005930"),
+    ],
 )
 def test_requires_session(client, db, method, url):
     response = client.request(method, url, json={"code": "005930"})
@@ -166,3 +170,35 @@ def test_add_duplicate(client, db, user):
 @pytest.mark.parametrize("body", [{}, {"code": ""}])
 def test_add_requires_code(client, db, user, body):
     assert client.post(WATCHLIST_URL, json=body).status_code == 422
+
+
+def test_remove_watchlist(client, db, user):
+    add_stock(db, "005930", "삼성전자")
+    add_stock(db, "000660", "SK하이닉스")
+    for code in ("005930", "000660"):
+        client.post(WATCHLIST_URL, json={"code": code})
+
+    response = client.delete(f"{WATCHLIST_URL}/005930")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert [i["code"] for i in client.get(WATCHLIST_URL).json()] == ["000660"]
+
+    # 지운 종목은 다시 등록할 수 있다.
+    assert client.post(WATCHLIST_URL, json={"code": "005930"}).status_code == 204
+
+
+def test_remove_watchlist_only_own(client, db, user):
+    other = add_user(db)
+    add_watchlist(db, other, "005930", "삼성전자")
+
+    response = client.delete(f"{WATCHLIST_URL}/005930")
+    assert response.status_code == 404
+    assert response.json() == {"detail": "관심 주식에 등록되지 않은 종목입니다."}
+    # 다른 사용자의 같은 종목은 남아 있다.
+    assert db.watchlist_stocks.count_documents({"user_id": other}) == 1
+
+
+def test_remove_watchlist_not_registered(client, db, user):
+    add_stock(db, "005930", "삼성전자")
+    response = client.delete(f"{WATCHLIST_URL}/005930")
+    assert response.status_code == 404

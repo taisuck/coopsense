@@ -37,5 +37,11 @@ class WatchlistService:
         if not added:
             raise ConflictError("이미 관심 주식에 등록된 종목입니다.")
 
+    async def remove(self, user: User, code: str) -> None:
+        """본인 목록에서만 지운다. 목록에 없는 코드면 404."""
+        assert user.id is not None
+        if not await self.watchlist.delete(user.id, code):
+            raise NotFoundError("관심 주식에 등록되지 않은 종목입니다.")
+
 
 WatchlistServiceDep = Annotated[WatchlistService, Depends()]

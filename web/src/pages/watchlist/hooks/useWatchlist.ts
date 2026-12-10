@@ -18,3 +18,12 @@ export function useAddWatchlistStock() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: watchlistKeys.watchlist }),
   })
 }
+
+// 삭제에 성공하거나 이미 없는 종목(404)이면 목록을 다시 받는다.
+export function useRemoveWatchlistStock() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: watchlistApi.remove,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: watchlistKeys.watchlist }),
+  })
+}

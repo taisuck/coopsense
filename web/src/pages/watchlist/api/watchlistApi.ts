@@ -14,4 +14,5 @@ export const watchlistApi = {
   // 내 관심주식. 추가한 순서(오래된 것 먼저)로 온다.
   list: () => httpClient<Stock[]>('/watchlist/stocks'),
   add: (code: string) => httpClient<void>('/watchlist/stocks', { method: 'POST', body: JSON.stringify({ code }) }),
+  remove: (code: string) => httpClient<void>(`/watchlist/stocks/${encodeURIComponent(code)}`, { method: 'DELETE' }),
 }
