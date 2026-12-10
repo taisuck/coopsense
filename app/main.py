@@ -1,4 +1,5 @@
 # 표준 라이브러리
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,7 @@ from app.core.exceptions import (
     NotFoundError,
     UnauthorizedError,
 )
+from app.core.logger import setup_logging
 from app.routers.admin_api_keys.router import router as admin_api_keys_router
 from app.routers.admin_users.router import router as admin_users_router
 from app.routers.api_keys.router import router as api_keys_router
@@ -26,6 +28,10 @@ from app.routers.llm.router import router as llm_router
 from app.routers.stocks.router import router as stocks_router
 from app.routers.users.router import router as users_router
 from app.routers.watchlist.router import router as watchlist_router
+
+# 앱을 만들기 전에 로그를 설정해 이후의 모든 로그가 파일에도 남게 한다.
+setup_logging(settings.log_level, settings.log_dir)
+logger = logging.getLogger(__name__)
 
 ERROR_STATUS: dict[type[DomainError], int] = {
     BadRequestError: status.HTTP_400_BAD_REQUEST,
@@ -39,8 +45,14 @@ ERROR_STATUS: dict[type[DomainError], int] = {
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     client = await init_db()
+    logger.info(
+        "coopsense API 시작 (log_level=%s, log_dir=%s)",
+        settings.log_level,
+        settings.log_dir,
+    )
     yield
     await client.close()
+    logger.info("coopsense API 종료")
 
 
 app = FastAPI(title="coopsense API", version="0.1.0", lifespan=lifespan)
