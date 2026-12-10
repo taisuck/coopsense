@@ -17,6 +17,7 @@ from app.routers.admin_users.schemas import (
     UserSummary,
     UserUpdate,
 )
+from app.routers.api_keys.repository import ApiKeyRepository
 from app.routers.auth.models import Status, User
 from app.routers.auth.repository import (
     IdentityRepository,
@@ -37,10 +38,12 @@ class AdminUserService:
         users: Annotated[UserRepository, Depends()],
         identities: Annotated[IdentityRepository, Depends()],
         tokens: Annotated[RefreshTokenRepository, Depends()],
+        api_keys: Annotated[ApiKeyRepository, Depends()],
     ) -> None:
         self.users = users
         self.identities = identities
         self.tokens = tokens
+        self.api_keys = api_keys
 
     async def list_users(self, params: UserSearchParams) -> UserListResponse:
         rows, total = await self.users.search(**params.model_dump())
@@ -148,6 +151,7 @@ class AdminUserService:
             await self._demote(user_id)
         # 중간에 실패해도 다시 삭제할 수 있도록 회원 문서를 마지막에 지운다.
         await self.tokens.delete_by_user(user_id)
+        await self.api_keys.delete_by_user(user_id)
         await self.identities.delete_by_user(user_id)
         await self.users.delete(user_id)
 

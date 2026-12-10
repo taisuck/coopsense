@@ -15,6 +15,7 @@
 ```
 users 1 ──── N identities        (user_id 참조)
 users 1 ──── N refresh_tokens    (user_id 참조)
+users 1 ──── N api_keys          (user_id 참조)
 ```
 
 - 한 사용자가 여러 소셜 계정(구글, 카카오 등)을 연결할 수 있으므로 `identities`를 분리한다.
@@ -133,6 +134,41 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 | ----------------- | ------ | ----------------------------------------------------- |
 | `(user_id, code)` | unique | 한 사용자가 같은 주식 코드를 두 번 등록하지 않도록 함 |
 
+## api_keys
+
+외부 프로그램(stock-agent 등)이 `X-API-Key` 헤더로 쓰는 API 키. 모델은 `app/routers/api_keys/models.py`.
+
+| 필드                    | 타입                        | 필수 | 설명                                                  |
+| ----------------------- | --------------------------- | ---- | ----------------------------------------------------- |
+| `_id`                   | ObjectId                    | O    | 기본 키                                               |
+| `user_id`               | ObjectId                    | O    | `users._id` 참조 (키 주인)                            |
+| `name`                  | string                      | O    | 사용자가 붙이는 이름 (1~50자)                         |
+| `prefix`                | string                      | O    | 원문 키의 앞 12자리 (예 `cs_live_a1b2`). 목록 표시용  |
+| `key_hash`              | string                      | O    | 원문 키의 SHA-256 해시 (**원문은 저장 금지**)         |
+| `scopes`                | string[]                    | O    | 허용 기능 (`stocks:read`, `watchlist:read` 등)        |
+| `status`                | `"active"` \| `"revoked"`   | O    | 상태 (기본 `active`)                                  |
+| `rate_limit.per_minute` | int                         | O    | 분당 호출 제한 (기본 60). 사용자는 바꿀 수 없음       |
+| `expires_at`            | datetime \| null            |      | 만료 시각. null이면 만료 없음                         |
+| `last_used_at`          | datetime \| null            |      | 마지막 사용 시각 (5분에 한 번만 갱신)                 |
+| `last_used_ip`          | string \| null              |      | 마지막 사용 IP                                        |
+| `created_at`            | datetime                    | O    | 발급 시각                                             |
+| `revoked_at`            | datetime \| null            |      | 폐기 시각                                             |
+
+**인덱스**
+
+| 키                  | 옵션   | 이유                                                   |
+| ------------------- | ------ | ------------------------------------------------------ |
+| `key_hash`          | unique | 요청마다 키를 찾는 용도                                |
+| `(user_id, status)` |        | 내 키 목록, 활성 키 개수 확인, 관리자 조회             |
+| `expires_at`        |        | 만료 키 정리. 이력을 남기기 위해 TTL은 쓰지 않는다     |
+
+**규칙**
+
+- 원문 키는 `cs_live_` + 32바이트 난수이며 발급 응답에서 한 번만 보여 준다.
+- 폐기는 삭제가 아니라 `status`를 `revoked`로 바꾼다. 회원을 삭제하면 키 문서도 함께 지운다.
+- 키 주인이 비활성화(`disabled`)되면 키도 쓸 수 없다.
+- 한 사용자의 활성 키는 최대 20개다.
+
 ## 설계 원칙
 
 - 새 필드는 기본값이 있는 선택 필드로 추가해 기존 문서와 호환시킨다.
@@ -147,3 +183,4 @@ users 1 ──── N refresh_tokens    (user_id 참조)
 | ---------- | --------------------------------------------------------- | -------------- |
 | 2026-12-03 | 최초 작성 (users, identities, refresh_tokens)             | 1              |
 | 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1              |
+| 2026-12-10 | api_keys 컬렉션 추가                                      | 1              |

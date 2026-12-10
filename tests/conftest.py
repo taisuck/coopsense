@@ -56,6 +56,7 @@ def db() -> Database:
         "refresh_tokens",
         "stocks",
         "watchlist_stocks",
+        "api_keys",
     ):
         database[name].delete_many({})
     return database

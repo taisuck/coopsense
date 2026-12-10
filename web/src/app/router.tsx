@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
+import ApiKeysPage from '../pages/apiKeys/ApiKeysPage.tsx'
 import DashboardPage from '../pages/dashboard/DashboardPage.tsx'
 import LoginPage from '../pages/login/LoginPage.tsx'
 import RolesPage from '../pages/roles/RolesPage.tsx'
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
       { path: '/users/:userId', element: <UserDetailPage />, handle: crumb('사용자 상세') },
       { path: ROUTES.roles, element: <RolesPage />, handle: crumb('역할 · 권한') },
       { path: ROUTES.socialProviders, element: <SocialProvidersPage />, handle: crumb('소셜 인증 설정') },
+      { path: ROUTES.apiKeys, element: <ApiKeysPage />, handle: crumb('API 키 관리') },
     ],
   },
   { path: '*', element: <Navigate to={ROUTES.dashboard} replace /> },
