@@ -37,7 +37,13 @@ const MENU: { group: string; items: MenuItem[] }[] = [
       { to: ROUTES.roles, label: '역할 · 권한', icon: 'shield-lock' },
     ],
   },
-  { group: '인증', items: [{ to: ROUTES.socialProviders, label: '소셜 인증 설정', icon: 'key' }] },
+  {
+    group: '인증',
+    items: [
+      { to: ROUTES.socialProviders, label: '소셜 인증 설정', icon: 'key' },
+      { to: ROUTES.apiKeys, label: 'API 키 관리', icon: 'key' },
+    ],
+  },
 ]
 
 function MenuLinkItem({ item, indent = false }: { item: MenuLink; indent?: boolean }) {

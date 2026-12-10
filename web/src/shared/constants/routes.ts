@@ -9,4 +9,5 @@ export const ROUTES = {
   watchlist: '/stocks/watchlist',
   roles: '/roles',
   socialProviders: '/settings/social',
+  apiKeys: '/settings/api-keys',
 } as const
