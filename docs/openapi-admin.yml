@@ -3,7 +3,7 @@ info:
   title: coopsense Admin API
   version: 0.1.0
   description: |
-    관리자 페이지의 회원 관리 API.
+    관리자 페이지의 회원 관리와 API 키 관리 API.
     모든 엔드포인트는 로그인한 **admin 권한** 사용자만 호출할 수 있다.
     - 인증 실패: 401, 권한 부족(role != admin): 403
     - 쿠키 인증이므로 변경 요청(POST/PATCH/DELETE)에는 CSRF 방어(Origin 검증 등)가 필요하다.
@@ -15,6 +15,8 @@ servers:
 tags:
   - name: admin-users
     description: 회원 조회, 수정, 상태 관리
+  - name: admin-api-keys
+    description: 전체 API 키 조회와 강제 폐기
 
 security:
   - accessCookie: []
@@ -227,6 +229,56 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /admin/api-keys:
+    get:
+      tags: [admin-api-keys]
+      operationId: adminListApiKeys
+      summary: 전체 API 키 조회
+      description: 최근 발급한 순서로 반환한다. key_hash와 원문 키는 포함하지 않는다.
+      parameters:
+        - name: user_id
+          in: query
+          description: 이 회원의 키만
+          schema: { $ref: "#/components/schemas/ObjectId" }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ApiKeyStatus" }
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: API 키 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyListResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /admin/api-keys/{key_id}/revoke:
+    parameters:
+      - name: key_id
+        in: path
+        required: true
+        description: API 키 ID (ObjectId, 24자리 hex)
+        schema: { $ref: "#/components/schemas/ObjectId" }
+    post:
+      tags: [admin-api-keys]
+      operationId: adminRevokeApiKey
+      summary: API 키 강제 폐기
+      description: status를 revoked로 바꾼다. 이미 폐기된 키도 204를 반환한다.
+      responses:
+        "204":
+          description: 폐기 완료
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: API 키를 찾을 수 없음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: API 키를 찾을 수 없습니다. }
+
 components:
   securitySchemes:
     accessCookie:
@@ -394,6 +446,47 @@ components:
           description: provider별 연결 수
           additionalProperties: { type: integer }
           examples: [{ google: 120, kakao: 80 }]
+
+    ApiKeyStatus:
+      type: string
+      enum: [active, revoked]
+
+    ApiKey:
+      description: docs/openapi.yml의 ApiKey와 같다.
+      type: object
+      required: [id, user_id, name, prefix, scopes, status, rate_limit, created_at]
+      properties:
+        id: { $ref: "#/components/schemas/ObjectId" }
+        user_id: { $ref: "#/components/schemas/ObjectId" }
+        name: { type: string }
+        prefix: { type: string, examples: [cs_live_a1b2] }
+        scopes:
+          type: array
+          items:
+            type: string
+            enum: [stocks:read, watchlist:read, feed:read, feed:write, agent:use]
+        status: { $ref: "#/components/schemas/ApiKeyStatus" }
+        rate_limit:
+          type: object
+          required: [per_minute]
+          properties:
+            per_minute: { type: integer, minimum: 1 }
+        expires_at: { type: [string, "null"], format: date-time }
+        last_used_at: { type: [string, "null"], format: date-time }
+        last_used_ip: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+
+    ApiKeyListResponse:
+      type: object
+      required: [items, total, offset, limit]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ApiKey" }
+        total: { type: integer, minimum: 0 }
+        offset: { type: integer }
+        limit: { type: integer }
 
     Error:
       type: object

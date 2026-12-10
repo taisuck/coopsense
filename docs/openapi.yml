@@ -19,6 +19,8 @@ tags:
     description: 주식 정보
   - name: watchlist
     description: 사용자별 관심 주식 관리
+  - name: api-keys
+    description: 외부 프로그램용 API 키 발급과 관리
 
 paths:
   ## 인증 관련 api
@@ -181,7 +183,10 @@ paths:
         로그인한 사용자의 관심 주식 목록을 반환한다.
         로그인하지 않았으면(access_token 쿠키가 없으면) 기본 사용자(6b13c744939482a011eebcbc)의 목록을 반환한다.
         쿠키가 있는데 토큰이 잘못되었거나 만료되었으면 401을 반환한다.
+        `X-API-Key` 헤더가 있으면 키 주인의 목록을 반환한다. 키에 `watchlist:read` 권한이 있어야 하며,
+        키가 잘못되었거나 폐기·만료되었으면 401, 권한이 없으면 403을 반환한다.
       security:
+        - apiKeyAuth: []
         - accessCookie: []
         - {}
       responses:
@@ -194,6 +199,8 @@ paths:
                 items: { $ref: "#/components/schemas/Stock" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags: [watchlist]
       operationId: addWatchlistStock
@@ -229,6 +236,126 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: 이미 관심 주식에 등록된 종목입니다. }
 
+  ## API 키 관련 api
+  # 키 관리는 로그인(access_token 쿠키)으로만 한다. 발급된 키는 다른 API를 X-API-Key로 호출할 때 쓴다.
+  /api-keys:
+    get:
+      tags: [api-keys]
+      operationId: listApiKeys
+      summary: 내 API 키 목록
+      description: 최근 발급한 순서로 반환한다.
+      security:
+        - accessCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ApiKeyStatus" }
+      responses:
+        "200":
+          description: API 키 목록
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ApiKey" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    post:
+      tags: [api-keys]
+      operationId: createApiKey
+      summary: API 키 발급
+      description: |
+        원문 키(`key`)는 이 응답에서 한 번만 제공한다. 서버에는 SHA-256 해시만 저장되어 다시 조회할 수 없다.
+        활성 키는 한 사용자당 최대 20개까지 발급할 수 있다 (409).
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApiKeyCreate" }
+      responses:
+        "201":
+          description: 발급 성공
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKeyCreated" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 활성 키 개수 초과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api-keys/{key_id}:
+    parameters:
+      - $ref: "#/components/parameters/KeyId"
+    get:
+      tags: [api-keys]
+      operationId: getApiKey
+      summary: API 키 상세
+      description: 본인의 키만 조회할 수 있다. 다른 사람의 키는 404를 반환한다.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: API 키
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKey" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [api-keys]
+      operationId: updateApiKey
+      summary: API 키 이름, 권한 수정
+      description: 전달한 필드만 변경된다. 폐기된 키는 수정할 수 없다 (409). rate_limit은 바꿀 수 없다.
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApiKeyUpdate" }
+      responses:
+        "200":
+          description: 수정된 API 키
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiKey" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 폐기된 키
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [api-keys]
+      operationId: revokeApiKey
+      summary: API 키 폐기
+      description: status를 revoked로 바꾼다. 문서는 이력으로 남는다. 이미 폐기된 키도 204를 반환한다.
+      security:
+        - accessCookie: []
+      responses:
+        "204":
+          description: 폐기 완료
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
 components:
   securitySchemes:
     accessCookie:
@@ -239,6 +366,19 @@ components:
       type: apiKey
       in: cookie
       name: refresh_token
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: /api-keys에서 발급한 키 (예 cs_live_...). 외부 프로그램이 쓴다.
+
+  parameters:
+    KeyId:
+      name: key_id
+      in: path
+      required: true
+      description: API 키 ID (ObjectId, 24자리 hex)
+      schema: { type: string, pattern: "^[a-f0-9]{24}$" }
 
   schemas:
     UserRead:
@@ -326,6 +466,89 @@ components:
           type: string
           description: 주식 코드 (unique)
 
+    ApiKeyStatus:
+      type: string
+      enum: [active, revoked]
+
+    ApiKeyScope:
+      type: string
+      description: 키로 호출할 수 있는 기능. 목록은 임시안이며 기능이 정해지면 고친다.
+      enum: [stocks:read, watchlist:read, feed:read, feed:write, agent:use]
+
+    RateLimit:
+      type: object
+      required: [per_minute]
+      description: 호출 제한. 관리자만 정한다.
+      properties:
+        per_minute: { type: integer, minimum: 1, examples: [60] }
+
+    ApiKey:
+      type: object
+      description: key_hash는 응답에 포함하지 않는다.
+      required: [id, user_id, name, prefix, scopes, status, rate_limit, created_at]
+      properties:
+        id: { type: string, pattern: "^[a-f0-9]{24}$" }
+        user_id: { type: string, pattern: "^[a-f0-9]{24}$" }
+        name: { type: string, examples: [내 봇용 키] }
+        prefix:
+          type: string
+          description: 목록에서 키를 구분하기 위한 앞 12자리
+          examples: [cs_live_a1b2]
+        scopes:
+          type: array
+          items: { $ref: "#/components/schemas/ApiKeyScope" }
+        status: { $ref: "#/components/schemas/ApiKeyStatus" }
+        rate_limit: { $ref: "#/components/schemas/RateLimit" }
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: 만료 시각. null이면 만료 없음
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+          description: 마지막 사용 시각 (5분 단위로 갱신)
+        last_used_ip: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        revoked_at: { type: [string, "null"], format: date-time }
+
+    ApiKeyCreated:
+      allOf:
+        - $ref: "#/components/schemas/ApiKey"
+        - type: object
+          required: [key]
+          properties:
+            key:
+              type: string
+              description: 원문 키. 다시 조회할 수 없다.
+              examples: [cs_live_a1b2c3d4e5f6...]
+
+    ApiKeyCreate:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        scopes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ApiKeyScope" }
+        expires_in_days:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 365
+          description: 생략하거나 null이면 만료 없음
+
+    ApiKeyUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 50 }
+        scopes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ApiKeyScope" }
+
     Error:
       type: object
       required: [detail]
@@ -347,6 +570,16 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
     Unauthorized:
       description: 인증 실패 또는 토큰 만료
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: 권한 없음 (API 키에 필요한 scope가 없음 등)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: 대상을 찾을 수 없음
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

@@ -168,7 +168,7 @@ def test_last_admin_is_restored():
 
     users = Users()
     with pytest.raises(ConflictError):
-        asyncio.run(AdminUserService(users, None, None)._demote(ObjectId()))
+        asyncio.run(AdminUserService(users, None, None, None)._demote(ObjectId()))
     assert users.role == "admin"
 
 
