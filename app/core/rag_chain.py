@@ -6,12 +6,14 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough, RunnableParallel
 from langchain_core.output_parsers import StrOutputParser
 
+from app.core.config import settings
+
 embedding_model = HuggingFaceEmbeddings(model_name="jhgan/ko-sroberta-multitask")
 vectorstore = Chroma(persist_directory="./data/chroma_langchain_db", 
     collection_name="coopsense", embedding_function=embedding_model)
 retriever = vectorstore.as_retriever(search_kwargs={"k": 4}) 
 
-llm = ChatOllama( base_url="http://taisuck.tail86109c.ts.net:11500", 
+llm = ChatOllama( base_url=settings.ollama_url, 
     sync_client_kwargs={"timeout": 60},
     async_client_kwargs={"timeout": 120}, model="qwen2.5", temperature=0) # 환각 억제를 위해 temperature=0
 
