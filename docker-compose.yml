@@ -1,0 +1,66 @@
+# coopsense 개발계 구성 (프로젝트 루트에서 실행)
+#   docker compose -p coopsense up -d --build
+#
+# MongoDB, VictoriaMetrics, Ollama는 공용 인프라라 여기에 넣지 않는다.
+# 주소는 app/.env(MONGODB_URL, OLLAMA_URL)와 stock-agent/config.docker.yml(vm.url)에 적는다.
+#
+# 실행 전에 필요한 파일 (git에 없다)
+#   app/.env                         백엔드 설정 (app/.env.example 참고)
+#   stock-agent/config.docker.yml    stock-agent 설정 (stock-agent/config.docker.example.yml 참고)
+#   ${CHROMA_DIR}                    RAG 벡터 DB 폴더 (기본: ./data/chroma_langchain_db)
+
+services:
+  api:
+    build:
+      context: . # 루트 기준 (app.main:app 경로 때문)
+      dockerfile: app/Dockerfile
+    env_file: app/.env
+    extra_hosts: # 같은 서버의 공용 인프라를 host.docker.internal로 찾을 수 있게 한다
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8000:8000" # 구글 로그인 콜백
+    volumes:
+      - ${CHROMA_DIR:-./data/chroma_langchain_db}:/srv/data/chroma_langchain_db
+      - api-logs:/srv/logs
+    restart: unless-stopped
+    healthcheck: # slim 이미지에는 curl이 없어 python으로 확인한다
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s # 임베딩 모델을 불러오느라 시작이 느리다
+      retries: 5
+
+  # nginx가 /api/ 요청을 서비스 이름 api로 넘긴다 (manage/conf/nginx.conf.template)
+  manage:
+    build: ./manage
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "5174:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  stock-agent:
+    build: ./stock-agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./stock-agent/config.docker.yml:/app/config/config.yml:ro
+      - stock-agent-data:/app/data # 토큰 캐시. 지우면 토큰을 다시 발급받아야 한다
+      - stock-agent-logs:/app/logs
+    depends_on:
+      api:
+        condition: service_healthy # 시작하자마자 관심 종목을 받아온다
+    restart: unless-stopped
+
+volumes:
+  api-logs:
+  stock-agent-data:
+  stock-agent-logs:

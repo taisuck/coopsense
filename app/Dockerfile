@@ -18,12 +18,12 @@ RUN pip install --no-cache-dir \
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('jhgan/ko-sroberta-multitask')"
 
 COPY app ./app
-# RAG 벡터 DB (git에는 없으므로 빌드 전에 data/chroma_langchain_db가 있어야 한다)
-COPY data ./data
+# RAG 벡터 DB(data/chroma_langchain_db)는 git에 없는 데이터라 이미지에 넣지 않는다.
+# 실행할 때 /srv/data/chroma_langchain_db로 볼륨을 연결한다 (docker-compose.yml의 CHROMA_DIR).
 
 # 루트 권한 없이 실행한다.
 RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /srv/logs \
+    && mkdir -p /srv/logs /srv/data/chroma_langchain_db \
     && chown -R appuser:appuser /srv /opt/hf-cache
 USER appuser
 
