@@ -1,0 +1,603 @@
+/* 디자인(구글 로그인 · 채팅 웹, Dashboard v64)의 색, 크기, 모양을 옮긴 공통 스타일.
+   Bootstrap 위에 덮어 쓰며, 화면 구성 요소는 cs- 접두사 클래스를 쓴다. */
+
+:root {
+  --cs-bg: #e9e9e9;
+  --cs-surface: #ffffff;
+  --cs-surface-soft: #f5f5f5;
+  --cs-line: #ececec;
+  --cs-border: #e3e3e3;
+  --cs-ink: #141414;
+  --cs-ink-soft: #3b3b3b;
+  --cs-dark: #181818;
+  --cs-accent: #6d4cf2;
+  --cs-accent-ink: #5b3be0;
+  --cs-accent-soft: #ece8fd;
+  --cs-lime: #b4e14b;
+  --cs-lime-ink: #18220a;
+  --cs-danger: #e5484d;
+  --cs-rise: #d92d33;
+  --cs-fall: #1f5fd1;
+  --cs-font: Inter, 'Noto Sans KR', -apple-system, 'Segoe UI', sans-serif;
+  --cs-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+body {
+  margin: 0;
+  background: var(--cs-bg);
+  font-family: var(--cs-font);
+  font-feature-settings: 'cv11', 'ss03';
+  color: var(--cs-ink);
+}
+
+a {
+  color: var(--cs-ink-soft);
+}
+a:hover {
+  color: var(--cs-ink);
+}
+
+.cs-mono {
+  font-family: var(--cs-mono);
+}
+
+.cs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cs-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 앱 틀: 상단 바 + 사이드 레일 + 본문 ---------- */
+
+.cs-app {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cs-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cs-logo-pill {
+  height: 60px;
+  box-sizing: border-box;
+  padding: 0 22px 0 16px;
+  background: var(--cs-surface);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.cs-top-actions {
+  margin-left: auto;
+  position: relative;
+  height: 60px;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--cs-surface);
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cs-divider-v {
+  width: 1px;
+  height: 28px;
+  background: var(--cs-line);
+}
+
+.cs-icon-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.cs-icon-btn:hover {
+  background: var(--cs-surface-soft);
+}
+.cs-icon-btn.is-sm {
+  width: 44px;
+  height: 44px;
+}
+.cs-icon-btn.is-danger {
+  color: var(--cs-danger);
+}
+
+.cs-profile-btn {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-ink);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.cs-profile-btn:hover {
+  background: var(--cs-surface-soft);
+}
+
+.cs-profile-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cs-profile-name {
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+.cs-profile-email {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--cs-ink-soft);
+}
+
+.cs-menu {
+  position: absolute;
+  top: 68px;
+  right: 0;
+  z-index: 20;
+  width: 248px;
+  box-sizing: border-box;
+  background: var(--cs-surface);
+  border-radius: 18px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow:
+    0 24px 60px -18px rgba(20, 20, 20, 0.22),
+    0 4px 14px -6px rgba(20, 20, 20, 0.08);
+}
+.cs-menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-bottom: 1px solid var(--cs-line);
+  margin-bottom: 4px;
+}
+.cs-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  text-decoration: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cs-ink);
+  cursor: pointer;
+  text-align: left;
+}
+.cs-menu-item:hover {
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink);
+}
+.cs-menu-item.is-danger,
+.cs-menu-item.is-danger:hover {
+  color: var(--cs-danger);
+}
+.cs-menu-sep {
+  height: 1px;
+  background: var(--cs-line);
+  margin: 4px 6px;
+}
+
+.cs-avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--cs-lime);
+  color: var(--cs-lime-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+}
+.cs-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cs-body {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.cs-rail {
+  flex: 0 0 48px;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.cs-rail-group {
+  background: var(--cs-surface);
+  border-radius: 999px;
+  padding: 4px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+}
+.cs-rail-link {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cs-ink-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.cs-rail-link:hover {
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink);
+}
+.cs-rail-link.active,
+.cs-rail-link.active:hover {
+  background: var(--cs-dark);
+  color: #ffffff;
+}
+
+.cs-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  min-height: 792px;
+  box-sizing: border-box;
+  background: var(--cs-surface);
+  border-radius: 22px;
+  padding: 32px clamp(20px, 3vw, 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cs-page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cs-page-head h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.6px;
+}
+.cs-page-head p,
+.cs-muted {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cs-ink-soft);
+}
+
+.cs-h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* ---------- 버튼, 입력 ---------- */
+
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--cs-border);
+  border-radius: 999px;
+  background: var(--cs-surface);
+  color: var(--cs-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+.cs-btn:hover {
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink);
+}
+.cs-btn.is-sm {
+  height: 40px;
+  padding: 0 16px;
+}
+.cs-btn.is-dark {
+  padding: 0 20px;
+  border: 0;
+  background: var(--cs-dark);
+  color: #ffffff;
+}
+.cs-btn.is-dark:hover {
+  background: #000000;
+  color: #ffffff;
+}
+.cs-btn.is-danger {
+  color: var(--cs-danger);
+}
+.cs-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--cs-ink-soft);
+}
+.cs-input {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid var(--cs-border);
+  border-radius: 999px;
+  background: var(--cs-surface);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--cs-ink);
+  outline: 0;
+}
+.cs-input:focus {
+  border-color: var(--cs-accent);
+  box-shadow: 0 0 0 4px var(--cs-accent-soft);
+}
+.cs-input[readonly],
+.cs-input:disabled {
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink-soft);
+}
+textarea.cs-input {
+  height: auto;
+  padding: 12px 16px;
+  border-radius: 16px;
+  resize: vertical;
+}
+.cs-help {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--cs-ink-soft);
+}
+
+.cs-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--cs-line);
+  padding-top: 20px;
+}
+
+/* ---------- 안내 상자, 배지 ---------- */
+
+.cs-notice {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  border-radius: 16px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink-soft);
+}
+.cs-notice.is-accent {
+  background: var(--cs-accent-soft);
+  color: #3b2a8f;
+}
+.cs-notice.is-accent .cs-notice-icon {
+  color: var(--cs-accent-ink);
+}
+.cs-notice.is-error {
+  background: #fde9e9;
+  color: #8f1d22;
+}
+.cs-notice-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.cs-badge {
+  align-self: flex-start;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--cs-ink-soft);
+  background: var(--cs-surface-soft);
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.cs-hatch {
+  border-radius: 999px;
+  background: repeating-linear-gradient(115deg, #dedede 0 2px, transparent 2px 8px);
+}
+
+.cs-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  border: 1px dashed var(--cs-border);
+  background: repeating-linear-gradient(115deg, #f7f7f7 0 2px, transparent 2px 10px);
+  font-size: 14px;
+  color: var(--cs-ink-soft);
+}
+
+/* ---------- 표 ---------- */
+
+.cs-table-wrap {
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  overflow-x: auto;
+}
+.cs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  text-align: left;
+}
+.cs-table th {
+  padding: 12px 16px;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--cs-ink-soft);
+  background: var(--cs-surface-soft);
+}
+.cs-table td {
+  padding: 14px 16px;
+  border-top: 1px solid var(--cs-line);
+}
+.cs-table .is-right {
+  text-align: right;
+}
+
+/* ---------- 설정 메뉴 ---------- */
+
+.cs-settings-nav {
+  flex: 0 0 260px;
+  max-width: 100%;
+  align-self: flex-start;
+  box-sizing: border-box;
+  background: var(--cs-surface);
+  border-radius: 22px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cs-settings-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 14px;
+  color: var(--cs-ink);
+  text-decoration: none;
+}
+.cs-settings-link:hover {
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink);
+}
+.cs-settings-link.active {
+  background: var(--cs-surface-soft);
+}
+.cs-settings-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  color: var(--cs-ink-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cs-settings-link.active .cs-settings-icon {
+  background: var(--cs-dark);
+  color: #ffffff;
+}
+.cs-settings-label {
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.cs-settings-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--cs-ink-soft);
+}
+
+/* ---------- 칩, 진행 막대 ---------- */
+
+.cs-chip {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--cs-border);
+  border-radius: 999px;
+  background: var(--cs-surface-soft);
+  color: var(--cs-ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.cs-chip:hover {
+  background: var(--cs-line);
+}
+
+@keyframes cs-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+.cs-progress {
+  width: 160px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: repeating-linear-gradient(115deg, #dedede 0 2px, transparent 2px 7px);
+}
+.cs-progress > div {
+  width: 40%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cs-accent);
+  animation: cs-slide 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-progress > div {
+    animation: none;
+  }
+}

@@ -1,0 +1,137 @@
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: clamp(14px, 2.4vw, 36px);
+}
+
+.frame {
+  max-width: 1360px;
+  min-height: calc(100vh - 2 * clamp(14px, 2.4vw, 36px));
+  margin: 0 auto;
+  box-sizing: border-box;
+  background: #f4f4f4;
+  border-radius: 36px;
+  padding: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card {
+  flex: 0 1 560px;
+  min-width: 0;
+  min-height: 720px;
+  box-sizing: border-box;
+  background: #ffffff;
+  border-radius: 22px;
+  padding: 36px clamp(24px, 5vw, 56px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.content {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.tag {
+  align-self: flex-start;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #5b3be0;
+  background: #ece8fd;
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+
+.headline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.headline h1 {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.12;
+  font-weight: 500;
+  letter-spacing: -1.4px;
+}
+.headline p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #3b3b3b;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.googleButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 54px;
+  border-radius: 999px;
+  border: 1px solid #e3e3e3;
+  background: #ffffff;
+  color: #141414;
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+}
+.googleButton:hover {
+  background: #f5f5f5;
+  color: #141414;
+}
+
+.hint,
+.footer {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #3b3b3b;
+}
+.hint {
+  text-align: center;
+}
+
+.points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #3b3b3b;
+}
+.points li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pointIcon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
