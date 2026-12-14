@@ -19,12 +19,12 @@ class FakeGoogle(GoogleClient):
         return self.profile
 
 
-def login(client, profile=None):
+def login(client, profile=None, params=None):
     fake = FakeGoogle()
     if profile:
         fake.profile = profile
     app.dependency_overrides[GoogleClient] = lambda: fake
-    location = client.get(f"{API}/auth/google/login").headers["location"]
+    location = client.get(f"{API}/auth/google/login", params=params).headers["location"]
     state = parse_qs(urlparse(location).query)["state"][0]
     return client.get(
         f"{API}/auth/google/callback", params={"code": "c", "state": state}
@@ -46,6 +46,34 @@ def test_login_me_and_cookie_flags(client, db):
     assert saved["token_hash"] == hash_token(raw) and raw not in str(saved)
     login(client)
     assert db.users.count_documents({}) == db.identities.count_documents({}) == 1
+
+
+def test_redirects_to_requested_frontend(client, db):
+    assert login(client, params={"app": "manage"}).headers["location"] == (
+        "http://localhost:3001"
+    )
+    assert login(client, params={"app": "web"}).headers["location"] == (
+        "http://localhost:3000"
+    )
+
+
+def test_unknown_frontend_is_rejected(client):
+    for name in ("evil", "https://evil.example.com"):
+        response = client.get(f"{API}/auth/google/login", params={"app": name})
+        assert response.status_code == 400
+        assert "location" not in response.headers
+
+
+def test_frontend_cannot_be_changed_on_callback(client, db):
+    """콜백 주소에 app을 붙여도 로그인 시작 때 고른 프론트엔드로 간다."""
+    app.dependency_overrides[GoogleClient] = lambda: FakeGoogle()
+    location = client.get(f"{API}/auth/google/login").headers["location"]
+    state = parse_qs(urlparse(location).query)["state"][0]
+    response = client.get(
+        f"{API}/auth/google/callback",
+        params={"code": "c", "state": state, "app": "manage"},
+    )
+    assert response.headers["location"] == "http://localhost:3000"
 
 
 def test_callback_rejects_bad_state_and_cancel(client):

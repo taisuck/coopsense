@@ -25,7 +25,8 @@ os.environ.update(
     JWT_SECRET_KEY="test-only-" + secrets.token_hex(32),
     GOOGLE_CLIENT_ID="test-client",
     GOOGLE_CLIENT_SECRET="test-only",
-    FRONTEND_URL="http://localhost:3000",
+    FRONTEND_URLS='{"web": "http://localhost:3000", "manage": "http://localhost:3001"}',
+    DEFAULT_FRONTEND="web",
     ALLOWED_ORIGINS='["http://localhost:3000"]',
     COOKIE_SECURE="true",
     # 테스트 로그가 실제 logs/ 폴더에 섞이지 않게 임시 폴더에 남긴다.

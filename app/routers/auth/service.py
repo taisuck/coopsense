@@ -48,13 +48,19 @@ class AuthService:
         self.tokens = tokens
         self.google = google
 
-    def start_google_login(self) -> tuple[str, str]:
-        """구글 로그인 주소와, 콜백에서 대조할 서명된 쿠키 값을 만든다."""
+    def start_google_login(self, app: str | None) -> tuple[str, str]:
+        """구글 로그인 주소와, 콜백에서 대조할 서명된 쿠키 값을 만든다.
+
+        app은 로그인을 마치고 돌아갈 프론트엔드 이름이다. 서명된 쿠키에 넣어 두므로 중간에 바뀌지 않는다.
+        """
+        app = app or settings.default_frontend
+        if app not in settings.frontend_urls:
+            raise BadRequestError("알 수 없는 프론트엔드입니다.")
         values = {
             key: secrets.token_urlsafe(48) for key in ("state", "nonce", "verifier")
         }
         url = self.google.authorization_url(**values)
-        return url, create_jwt(values, "oauth", OAUTH_LIFETIME)
+        return url, create_jwt({**values, "app": app}, "oauth", OAUTH_LIFETIME)
 
     async def finish_google_login(
         self,
@@ -62,7 +68,8 @@ class AuthService:
         state: str | None,
         oauth_cookie: str | None,
         user_agent: str | None,
-    ) -> TokenPair:
+    ) -> tuple[TokenPair, str]:
+        """로그인을 마치고 발급한 토큰과, 돌아갈 프론트엔드 주소를 돌려준다."""
         if not code or not state or not oauth_cookie:
             raise BadRequestError("로그인 요청이 올바르지 않습니다.")
         try:
@@ -71,6 +78,10 @@ class AuthService:
             raise BadRequestError("로그인 요청이 만료되었습니다.") from exc
         if not secrets.compare_digest(state.encode(), saved["state"].encode()):
             raise BadRequestError("로그인 요청이 올바르지 않습니다.")
+        # 로그인 도중 설정에서 빠진 이름이면 기본 프론트엔드로 보낸다.
+        redirect_url = settings.frontend_urls.get(
+            saved.get("app", ""), settings.frontend_urls[settings.default_frontend]
+        )
 
         profile = await self.google.fetch_profile(
             code, saved["nonce"], saved["verifier"]
@@ -81,7 +92,7 @@ class AuthService:
         now = utc_now()
         await self.users.touch_login(user.id, now)
         await self.identities.touch_login(identity.id, now)
-        return await self._issue(user.id, user_agent)
+        return await self._issue(user.id, user_agent), redirect_url
 
     async def refresh(self, token: str | None, user_agent: str | None) -> TokenPair:
         if not token:
