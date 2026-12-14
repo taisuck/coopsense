@@ -1,0 +1,59 @@
+name: 개발계 배포
+
+# main에 merge되면 개발계 서버에서 docker compose로 다시 빌드하고 재기동한다.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # Actions 화면에서 손으로 재배포할 때
+
+permissions:
+  contents: read
+
+# 배포가 겹치지 않게 한 번에 하나씩 실행하고, 진행 중인 배포는 취소하지 않는다.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # 개발계 서버에 설치한 self-hosted runner (실행 계정은 docker 그룹이어야 한다)
+    runs-on: [self-hosted, linux, coopsense-dev]
+    timeout-minutes: 60
+    env:
+      # git에 없는 설정과 데이터를 두는 서버 폴더. 저장소 변수(Variables)로 바꿀 수 있다.
+      # checkout이 작업 폴더의 gitignore 파일까지 지우므로 작업 폴더 밖에 둔다.
+      CONFIG_DIR: ${{ vars.DEV_CONFIG_DIR || '/opt/coopsense/config' }}
+      CHROMA_DIR: ${{ vars.DEV_CHROMA_DIR || '/opt/coopsense/data/chroma_langchain_db' }}
+      COMPOSE_PROJECT_NAME: coopsense
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 서버의 설정 파일 가져오기
+        run: |
+          for f in "$CONFIG_DIR/app.env" "$CONFIG_DIR/stock-agent.yml"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::설정 파일이 없습니다: $f"
+              exit 1
+            fi
+          done
+          if [ ! -d "$CHROMA_DIR" ]; then
+            echo "::error::RAG 벡터 DB 폴더가 없습니다: $CHROMA_DIR"
+            exit 1
+          fi
+          cp "$CONFIG_DIR/app.env" app/.env
+          cp "$CONFIG_DIR/stock-agent.yml" stock-agent/config.docker.yml
+
+      - name: 빌드 후 재기동
+        # --wait: healthcheck를 통과할 때까지 기다리고, 실패하면 이 작업도 실패한다.
+        # down -v는 쓰지 않는다 (stock-agent 토큰 캐시 볼륨이 지워진다).
+        run: docker compose up -d --build --remove-orphans --wait --wait-timeout 300
+
+      - name: 실패 시 상태와 로그 남기기
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 200
+
+      - name: 쓰지 않는 이미지 정리
+        if: always()
+        run: docker image prune -f
