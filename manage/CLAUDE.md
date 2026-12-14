@@ -9,7 +9,7 @@
 - zustand, React-Query
 - lodash
 
-## 명령어 (web 폴더 C:\workspace\coopsense\web 에서 실행)
+## 명령어 (manage 폴더 C:\workspace\coopsense\manage 에서 실행)
 
 - 패키지 설치: `npm install`
 - 개발 서버 실행: `npm run dev` (http://localhost:5173, `/api` 요청은 백엔드 localhost:8000으로 전달)
@@ -26,7 +26,7 @@
 
 ## 환경 설정
 
-- 설정은 `web/.env`에서 읽는다. 처음에는 `.env.example`을 복사해 만든다.
+- 설정은 `manage/.env`에서 읽는다. 처음에는 `.env.example`을 복사해 만든다.
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`과 `src/vite-env.d.ts`의 타입도 같이 갱신한다.
 - `VITE_`로 시작하는 키만 브라우저 코드(`import.meta.env`)에 들어가고 사용자에게 그대로 보인다. 비밀 값은 넣지 않는다.
 - 필요한 키: `VITE_API_BASE_URL`(API 기본 경로), `DEV_SERVER_PORT`, `DEV_PROXY_TARGET`(개발 서버 전용)
