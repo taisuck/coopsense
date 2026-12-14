@@ -1,0 +1,14 @@
+# 이미지에는 빌드에 필요한 go.mod, go.sum, src만 넣는다.
+# 인증 정보와 토큰 캐시
+config.yml
+.token_cache.json
+.mcp.json
+# 로그, 빌드 산출물
+logs
+output
+stockagent
+stockagent.exe
+# 빌드에 쓰지 않는 파일
+scripts
+*.md
+.gitignore

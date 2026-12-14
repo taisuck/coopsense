@@ -31,6 +31,18 @@
 - `VITE_`로 시작하는 키만 브라우저 코드(`import.meta.env`)에 들어가고 사용자에게 그대로 보인다. 비밀 값은 넣지 않는다.
 - 필요한 키: `VITE_API_BASE_URL`(API 기본 경로), `DEV_SERVER_PORT`, `DEV_PROXY_TARGET`(개발 서버 전용)
 
+## Docker
+
+- `Dockerfile`은 `npm run build` 결과(`dist`)를 nginx로 서빙한다. nginx 설정은 `conf/nginx.conf.template`이다.
+- nginx는 `/api/` 요청을 docker compose 서비스 이름 `api`(포트 8000)로 넘기고, 없는 경로는 `index.html`로 보낸다 (SPA 라우팅).
+- 백엔드 이름은 요청할 때 Docker 내장 DNS(`127.0.0.11`)로 찾으므로, compose처럼 사용자 정의 네트워크에서 `api`와 함께 띄워야 한다.
+- `VITE_` 값은 빌드할 때 코드에 박힌다.
+
+```
+docker build -t coopsense-manage .
+docker compose up -d --build manage   # 루트에서 실행
+```
+
 ## 폴더 구조 (pages 단위)
 
 ```

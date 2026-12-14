@@ -1,0 +1,20 @@
+# 이미지에는 app 실행에 필요한 것만 넣는다 (app/Dockerfile, 빌드 기준은 루트)
+.git
+.github
+.claude
+.venv
+venv
+**/.env
+**/.env.*
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+logs
+manage
+web
+tests
+stock-agent
+init
+scripts
+docs
