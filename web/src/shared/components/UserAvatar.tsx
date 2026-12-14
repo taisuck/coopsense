@@ -1,17 +1,11 @@
-import { initialOf } from '../utils/format.ts'
+import type { Me } from '../types/user.ts'
 
-// 사용자 프로필 사진. 사진이 없으면 이름 첫 글자를 보여준다.
-export function UserAvatar({ name, email, picture, size = 36 }: { name: string | null; email: string | null; picture: string | null; size?: number }) {
-  if (picture) {
-    return <img src={picture} alt="" width={size} height={size} className="rounded-circle flex-shrink-0" referrerPolicy="no-referrer" />
-  }
+// 프로필 사진이 있으면 사진을, 없으면 이름의 첫 글자를 보여준다.
+export function UserAvatar({ me, size = 40, fontSize = 14 }: { me: Me | null | undefined; size?: number; fontSize?: number }) {
+  const initial = (me?.name || me?.email || '나').trim().charAt(0).toUpperCase()
   return (
-    <span
-      className="d-inline-flex align-items-center justify-content-center rounded-circle bg-secondary-subtle fw-bold flex-shrink-0"
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      {initialOf(name, email)}
+    <span className="cs-avatar" style={{ width: size, height: size, fontSize }} title={me?.email ?? undefined}>
+      {me?.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : initial}
     </span>
   )
 }

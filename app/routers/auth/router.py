@@ -60,9 +60,14 @@ def set_token_cookies(response: Response, tokens: TokenPair) -> None:
     summary="구글 로그인 시작",
     status_code=status.HTTP_302_FOUND,
     response_class=RedirectResponse,
+    responses={400: {"model": ErrorResponse}},
 )
-async def google_login(service: AuthServiceDep) -> RedirectResponse:
-    url, cookie = service.start_google_login()
+async def google_login(
+    service: AuthServiceDep,
+    # 로그인을 마치고 돌아갈 프론트엔드 이름 (설정의 frontend_urls). 생략하면 기본값.
+    app: str | None = None,
+) -> RedirectResponse:
+    url, cookie = service.start_google_login(app)
     response = RedirectResponse(url, status_code=status.HTTP_302_FOUND)
     set_cookie(
         response,
@@ -90,10 +95,10 @@ async def google_callback(
     oauth_state: Annotated[str | None, Cookie(include_in_schema=False)] = None,
     user_agent: UserAgentDep = None,
 ) -> RedirectResponse:
-    tokens = await service.finish_google_login(code, state, oauth_state, user_agent)
-    response = RedirectResponse(
-        settings.frontend_url, status_code=status.HTTP_302_FOUND
+    tokens, redirect_url = await service.finish_google_login(
+        code, state, oauth_state, user_agent
     )
+    response = RedirectResponse(redirect_url, status_code=status.HTTP_302_FOUND)
     set_token_cookies(response, tokens)
     delete_cookie(response, OAUTH_COOKIE, OAUTH_PATH)
     return response

@@ -1,0 +1,9 @@
+/* 디자인 공통 글꼴. Bootstrap 기본 글꼴 변수를 바꿔 모든 화면에 적용한다. */
+:root {
+  --bs-body-font-family: 'Noto Sans KR', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* 숫자 폭을 맞춰 표의 코드와 숫자가 흔들리지 않게 한다. */
+.num {
+  font-variant-numeric: tabular-nums;
+}

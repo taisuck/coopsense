@@ -46,11 +46,17 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 }
 
 // access 토큰이 만료되어 401이 오면 refresh 후 한 번 더 시도한다. (/auth/* 요청은 제외)
-export async function httpClient<T>(path: string, init: RequestInit = {}): Promise<T> {
-  let response = await send(path, init)
+// 응답 본문을 직접 읽어야 하는 요청(스트리밍 등)은 이 함수를 쓴다.
+export async function fetchWithRefresh(path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await send(path, init)
   if (response.status === 401 && !path.startsWith('/auth/') && (await refreshTokens())) {
-    response = await send(path, init)
+    return send(path, init)
   }
+  return response
+}
+
+export async function httpClient<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetchWithRefresh(path, init)
 
   if (!response.ok) {
     const body = await response.json().catch(() => null)

@@ -1,4 +1,4 @@
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,13 +26,32 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:8000/api/v1/auth/google/callback"
 
     # 프론트엔드
-    frontend_url: str = "http://localhost:5173"
+    # 로그인을 마치고 돌아갈 프론트엔드 주소. 로그인 시작 때 ?app=이름 으로 고른다.
+    # 환경 변수에는 JSON 객체로 적는다. 목록에 없는 이름은 거절하므로 다른 사이트로 보낼 수 없다.
+    frontend_urls: dict[str, str] = {
+        "web": "http://localhost:5174",
+        "manage": "http://localhost:5173",
+    }
+    # ?app=을 생략했을 때 돌아갈 프론트엔드 (frontend_urls의 이름)
+    default_frontend: str = "web"
     # CORS와 Origin 검증에서 허용할 주소 (환경 변수에는 JSON 배열로 적는다)
-    allowed_origins: list[str] = ["http://localhost:5173", "http://localhost:8000"]
+    allowed_origins: list[str] = [
+        "http://localhost:5174",
+        "http://localhost:5173",
+        "http://localhost:8000",
+    ]
 
     # 로그 (DEBUG, INFO, WARNING, ERROR). 날짜별 파일 coopsense-YYYY-MM-DD.log 를 log_dir에 남긴다.
     log_level: str = "INFO"
     log_dir: str = "logs"
+
+    @model_validator(mode="after")
+    def check_default_frontend(self) -> "Settings":
+        if self.default_frontend not in self.frontend_urls:
+            raise ValueError(
+                "default_frontend는 frontend_urls에 있는 이름이어야 합니다."
+            )
+        return self
 
 
 settings = Settings()

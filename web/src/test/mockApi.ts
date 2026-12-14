@@ -21,22 +21,5 @@ export function mockApi(handlers: Record<string, MockHandler>) {
   return { calls, fetchMock }
 }
 
-export const ADMIN_ME = { id: 'a'.repeat(24), email: 'admin@example.com', name: '관리자', picture: null, role: 'admin', status: 'active' }
-
-export function makeUser(i: number, extra: Record<string, unknown> = {}) {
-  return {
-    id: String(i).padStart(24, '0'),
-    email: `user${i}@example.com`,
-    email_verified: true,
-    name: `사용자${i}`,
-    picture: null,
-    role: 'user',
-    status: 'active',
-    providers: ['google'],
-    created_at: '2026-12-01T00:00:00Z',
-    last_login_at: '2026-12-03T01:30:00Z',
-    ...extra,
-  }
-}
-
-export const STATS = { total: 3, active: 2, disabled: 1, admin_count: 1, new_today: 1, new_last_7_days: 3, by_provider: { google: 3 } }
+// 로그인한 일반 사용자
+export const ME = { id: 'a'.repeat(24), email: 'me@example.com', name: '김코옵', picture: null, role: 'user', status: 'active' }
