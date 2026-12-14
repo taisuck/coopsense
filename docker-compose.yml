@@ -24,43 +24,49 @@ services:
       - api-logs:/srv/logs
     restart: unless-stopped
     healthcheck: # slim 이미지에는 curl이 없어 python으로 확인한다
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')",
+        ]
       interval: 10s
       timeout: 5s
       start_period: 90s # 임베딩 모델을 불러오느라 시작이 느리다
       retries: 5
 
   # nginx가 /api/ 요청을 서비스 이름 api로 넘긴다 (manage/conf/nginx.conf.template)
-  manage:
-    build: ./manage
-    ports:
-      - "5173:80"
-    depends_on:
-      - api
-    restart: unless-stopped
+  # manage:
+  #   build: ./manage
+  #   ports:
+  #     - "5173:80"
+  #   depends_on:
+  #     - api
+  #   restart: unless-stopped
 
-  web:
-    build: ./web
-    ports:
-      - "5174:80"
-    depends_on:
-      - api
-    restart: unless-stopped
+  # web:
+  #   build: ./web
+  #   ports:
+  #     - "5174:80"
+  #   depends_on:
+  #     - api
+  #   restart: unless-stopped
 
-  stock-agent:
-    build: ./stock-agent
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ./stock-agent/config.docker.yml:/app/config/config.yml:ro
-      - stock-agent-data:/app/data # 토큰 캐시. 지우면 토큰을 다시 발급받아야 한다
-      - stock-agent-logs:/app/logs
-    depends_on:
-      api:
-        condition: service_healthy # 시작하자마자 관심 종목을 받아온다
-    restart: unless-stopped
+  # stock-agent:
+  #   build: ./stock-agent
+  #   extra_hosts:
+  #     - "host.docker.internal:host-gateway"
+  #   volumes:
+  #     - ./stock-agent/config.docker.yml:/app/config/config.yml:ro
+  #     - stock-agent-data:/app/data # 토큰 캐시. 지우면 토큰을 다시 발급받아야 한다
+  #     - stock-agent-logs:/app/logs
+  #   depends_on:
+  #     api:
+  #       condition: service_healthy # 시작하자마자 관심 종목을 받아온다
+  #   restart: unless-stopped
 
 volumes:
   api-logs:
-  stock-agent-data:
-  stock-agent-logs:
+  # stock-agent-data:
+  # stock-agent-logs:
