@@ -1,0 +1,16 @@
+# app(FastAPI 백엔드) 실행에 필요한 패키지
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+beanie==2.0.0
+pymongo==4.20.2
+pydantic-settings==2.16.3
+PyJWT==2.15.1
+httpx==0.28.1
+
+# RAG (LangChain, Chroma, 임베딩)
+langchain-core==1.8.5
+langchain-chroma==1.2.0
+langchain-huggingface==1.3.0
+langchain-ollama==1.2.0
+sentence-transformers==6.3.0
+torch==2.15.0

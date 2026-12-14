@@ -1,0 +1,10 @@
+# Windows에서 설치한 네이티브 바이너리가 섞이지 않게 node_modules는 이미지 안에서 새로 설치한다.
+node_modules
+dist
+# .env는 이미지에 넣지 않고 실행할 때 --env-file로 넘긴다.
+.env
+.env.*
+!.env.example
+*.local
+Dockerfile
+.dockerignore

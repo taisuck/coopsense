@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_dir: str = "logs"
 
+    # Ollama 서버 주소 (RAG 답변을 만드는 ChatOllama의 base_url)
+    ollama_url: str = "http://localhost:11434"
+
     @model_validator(mode="after")
     def check_default_frontend(self) -> "Settings":
         if self.default_frontend not in self.frontend_urls:
