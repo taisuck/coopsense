@@ -51,18 +51,18 @@ services:
   #     - api
   #   restart: unless-stopped
 
-  # stock-agent:
-  #   build: ./stock-agent
-  #   extra_hosts:
-  #     - "host.docker.internal:host-gateway"
-  #   volumes:
-  #     - ./stock-agent/config.docker.yml:/app/config/config.yml:ro
-  #     - stock-agent-data:/app/data # 토큰 캐시. 지우면 토큰을 다시 발급받아야 한다
-  #     - stock-agent-logs:/app/logs
-  #   depends_on:
-  #     api:
-  #       condition: service_healthy # 시작하자마자 관심 종목을 받아온다
-  #   restart: unless-stopped
+  stock-agent:
+    build: ./stock-agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./stock-agent/config.docker.yml:/app/config/config.yml:ro
+      - stock-agent-data:/app/data # 토큰 캐시. 지우면 토큰을 다시 발급받아야 한다
+      - stock-agent-logs:/app/logs
+    depends_on:
+      api:
+        condition: service_healthy # 시작하자마자 관심 종목을 받아온다
+    restart: unless-stopped
 
 volumes:
   api-logs:
