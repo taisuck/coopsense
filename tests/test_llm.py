@@ -73,6 +73,21 @@ def test_stream(client, logged_in, chain):
     )
 
 
+def test_stream_error_closes_without_done(client, logged_in, monkeypatch):
+    """답변 도중 오류가 나면 받은 조각까지만 보내고 [DONE] 없이 닫는다."""
+
+    async def astream(question):
+        yield {"answer": "중간"}
+        raise ConnectionError("ollama down")
+
+    monkeypatch.setattr(
+        "app.routers.llm.service.rag_chain", SimpleNamespace(astream=astream)
+    )
+    response = client.post(URL, json={"question": "질문"})
+    assert response.status_code == 200
+    assert response.text == 'data: {"type": "token", "content": "중간"}\n\n'
+
+
 def test_question_is_required(client, logged_in):
     assert client.post(URL, json={}).status_code == 422
 

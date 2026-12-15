@@ -54,3 +54,20 @@ it('추천 질문을 누르면 입력창에 채운다', async () => {
   await user.click(await screen.findByRole('button', { name: '이 함수 설명해줘' }))
   expect(screen.getByLabelText('메시지')).toHaveValue('이 함수 설명해줘')
 })
+
+it('세션이 만료되어 401이 오면 다시 로그인하라고 안내한다', async () => {
+  const { fetchMock } = mockApi({ 'GET /users/me': [200, ME] })
+  const base = fetchMock.getMockImplementation()!
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = String(input)
+    if (url.endsWith('/llm/stream')) return new Response(JSON.stringify({ detail: 'Not authenticated' }), { status: 401 })
+    if (url.endsWith('/auth/refresh')) return new Response(null, { status: 401 })
+    return base(input, init)
+  })
+
+  const { user } = renderRoute('/chat')
+  await user.type(await screen.findByLabelText('메시지'), '질문')
+  await user.click(screen.getByRole('button', { name: '보내기' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다')
+})

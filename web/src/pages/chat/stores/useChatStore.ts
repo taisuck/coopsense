@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { HttpError } from '../../../shared/api/httpClient.ts'
 import { streamAnswer } from '../api/chatApi.ts'
 
 export interface ChatMessage {
@@ -20,6 +21,13 @@ interface ChatState {
 }
 
 let nextId = 1
+
+// 답변을 받지 못했을 때 보여줄 문구
+function errorText(error: unknown): string {
+  if (error instanceof HttpError && error.status === 401) return '로그인이 만료되었습니다. 다시 로그인해 주세요.'
+  if (error instanceof TypeError) return '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+  return (error as Error).message || '답변을 받지 못했습니다.'
+}
 let controller: AbortController | null = null
 
 // 대화 내용. 다른 화면에 다녀와도 남도록 페이지 밖(스토어)에 둔다. 새로고침하면 사라진다.
@@ -62,7 +70,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (!finished) update(() => ({ error: '답변이 중간에 끊겼습니다. 다시 질문해 주세요.' }))
     } catch (error) {
       if ((error as Error).name !== 'AbortError') {
-        update(() => ({ error: (error as Error).message || '답변을 받지 못했습니다.' }))
+        update(() => ({ error: errorText(error) }))
       }
     } finally {
       controller = null
