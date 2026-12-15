@@ -35,21 +35,21 @@ services:
       retries: 5
 
   # nginx가 /api/ 요청을 서비스 이름 api로 넘긴다 (manage/conf/nginx.conf.template)
-  # manage:
-  #   build: ./manage
-  #   ports:
-  #     - "5173:80"
-  #   depends_on:
-  #     - api
-  #   restart: unless-stopped
+  manage:
+    build: ./manage
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    restart: unless-stopped
 
-  # web:
-  #   build: ./web
-  #   ports:
-  #     - "5174:80"
-  #   depends_on:
-  #     - api
-  #   restart: unless-stopped
+  web:
+    build: ./web
+    ports:
+      - "5174:80"
+    depends_on:
+      - api
+    restart: unless-stopped
 
   stock-agent:
     build: ./stock-agent
