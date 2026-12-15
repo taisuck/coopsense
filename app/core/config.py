@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     # Ollama 서버 주소 (RAG 답변을 만드는 ChatOllama의 base_url)
     ollama_url: str = "http://localhost:11434"
 
+    # 원격 Chroma 서버 (RAG 벡터 DB). 문서를 넣을 때(init/run_langchain.py)와 같은 값을 쓴다.
+    chroma_db_host: str = "localhost"
+    chroma_db_port: int = 8000
+    chroma_db_tenant: str = "default_tenant"
+    chroma_db_database: str = "default_database"
+    chroma_db_collection_name: str = "coopsense"
+
     @model_validator(mode="after")
     def check_default_frontend(self) -> "Settings":
         if self.default_frontend not in self.frontend_urls:

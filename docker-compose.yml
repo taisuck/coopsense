@@ -1,13 +1,12 @@
 # coopsense 개발계 구성 (프로젝트 루트에서 실행)
 #   docker compose -p coopsense up -d --build
 #
-# MongoDB, VictoriaMetrics, Ollama는 공용 인프라라 여기에 넣지 않는다.
-# 주소는 app/.env(MONGODB_URL, OLLAMA_URL)와 stock-agent/config.docker.yml(vm.url)에 적는다.
+# MongoDB, VictoriaMetrics, Ollama, Chroma는 공용 인프라라 여기에 넣지 않는다.
+# 주소는 app/.env(MONGODB_URL, OLLAMA_URL, CHROMA_DB_*)와 stock-agent/config.docker.yml(vm.url)에 적는다.
 #
 # 실행 전에 필요한 파일 (git에 없다)
 #   app/.env                         백엔드 설정 (app/.env.example 참고)
 #   stock-agent/config.docker.yml    stock-agent 설정 (stock-agent/config.docker.example.yml 참고)
-#   ${CHROMA_DIR}                    RAG 벡터 DB 폴더 (기본: ./data/chroma_langchain_db)
 
 services:
   api:
@@ -20,7 +19,6 @@ services:
     ports:
       - "8000:8000" # 구글 로그인 콜백
     volumes:
-      - ${CHROMA_DIR:-./data/chroma_langchain_db}:/srv/data/chroma_langchain_db
       - api-logs:/srv/logs
     restart: unless-stopped
     healthcheck: # slim 이미지에는 curl이 없어 python으로 확인한다
