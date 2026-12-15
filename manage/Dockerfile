@@ -9,6 +9,10 @@ WORKDIR /src
 
 # package-lock.json 기준으로 그대로 설치한다 (의존성 레이어 캐시)
 COPY package.json package-lock.json ./
+RUN npm config set fetch-retries 5 \
+ && npm config set fetch-retry-mintimeout 20000 \
+ && npm config set fetch-retry-maxtimeout 120000 \
+ && npm config set fetch-timeout 600000
 RUN npm ci
 
 COPY . .
