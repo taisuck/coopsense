@@ -23,7 +23,6 @@ jobs:
       # git에 없는 설정과 데이터를 두는 서버 폴더. 저장소 변수(Variables)로 바꿀 수 있다.
       # checkout이 작업 폴더의 gitignore 파일까지 지우므로 작업 폴더 밖에 둔다.
       CONFIG_DIR: ${{ vars.DEV_CONFIG_DIR || '/opt/coopsense/config' }}
-      CHROMA_DIR: ${{ vars.DEV_CHROMA_DIR || '/opt/coopsense/data/chroma_langchain_db' }}
       COMPOSE_PROJECT_NAME: coopsense
     steps:
       - uses: actions/checkout@v5
@@ -36,10 +35,6 @@ jobs:
               exit 1
             fi
           done
-          if [ ! -d "$CHROMA_DIR" ]; then
-            echo "::error::RAG 벡터 DB 폴더가 없습니다: $CHROMA_DIR"
-            exit 1
-          fi
           cp "$CONFIG_DIR/app.env" app/.env
           cp "$CONFIG_DIR/stock-agent.yml" stock-agent/config.docker.yml
 

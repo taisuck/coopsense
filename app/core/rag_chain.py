@@ -1,3 +1,4 @@
+import chromadb
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_chroma import Chroma
@@ -8,9 +9,22 @@ from langchain_core.output_parsers import StrOutputParser
 
 from app.core.config import settings
 
+# 원격 Chroma 접속. 만들 때 서버에 tenant와 database가 있는지 확인하므로,
+# 서버에 접속할 수 없으면 앱이 시작되지 않는다.
+client = chromadb.HttpClient(
+    host=settings.chroma_db_host,
+    port=settings.chroma_db_port,
+    tenant=settings.chroma_db_tenant,
+    database=settings.chroma_db_database,
+)
+
+# 질문은 여기서 임베딩해서 보낸다. 문서를 넣을 때와 같은 모델이어야 검색이 맞는다.
 embedding_model = HuggingFaceEmbeddings(model_name="jhgan/ko-sroberta-multitask")
-vectorstore = Chroma(persist_directory="./data/chroma_langchain_db", 
-    collection_name="coopsense", embedding_function=embedding_model)
+vectorstore = Chroma(
+    client=client,
+    collection_name=settings.chroma_db_collection_name,
+    embedding_function=embedding_model,
+)
 retriever = vectorstore.as_retriever(search_kwargs={"k": 4}) 
 
 llm = ChatOllama( base_url=settings.ollama_url, 

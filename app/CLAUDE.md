@@ -59,6 +59,7 @@ app/
 
 - 설정은 `.env`에서 읽는다 (`app/core/config.py`). 필요한 키: `MONGODB_URL`, `MONGODB_DB`, `OLLAMA_URL`, ...
 - `OLLAMA_URL`은 `app/core/rag_chain.py`의 `ChatOllama` `base_url`로 쓴다. 기본값은 `http://localhost:11434`이다.
+- RAG 벡터 DB는 원격 Chroma 서버를 쓴다. `CHROMA_DB_HOST`, `CHROMA_DB_PORT`, `CHROMA_DB_TENANT`, `CHROMA_DB_DATABASE`, `CHROMA_DB_COLLECTION_NAME`으로 정하고, 앱 시작 때 접속하지 못하면 앱이 뜨지 않는다. 자세한 내용은 @docs/rag.md
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
@@ -72,4 +73,5 @@ app/
 ## 참고 문서
 
 - DB 스키마와 인덱스: @docs/database.md
+- RAG(원격 Chroma, Ollama) 구성: @docs/rag.md
 - openapi 스펙: @docs/openapi.yml, @docs/openapi-admin.yml
