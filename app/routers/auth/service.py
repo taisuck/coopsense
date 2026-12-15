@@ -74,6 +74,7 @@ class AuthService:
     ) -> tuple[TokenPair, str]:
         """로그인을 마치고 발급한 토큰과, 돌아갈 프론트엔드 주소를 돌려준다."""
         # logging.warning("code=%s state=%s oauth_cookie=%s", bool(code), state, oauth_cookie)
+        ##
         if not code or not state or not oauth_cookie:
             raise BadRequestError("로그인 요청이 올바르지 않습니다.")
         try:
