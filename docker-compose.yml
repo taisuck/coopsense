@@ -20,6 +20,7 @@ services:
       - "8000:8000" # 구글 로그인 콜백
     volumes:
       - api-logs:/srv/logs
+      - ./logs:/app/logs
     restart: unless-stopped
     healthcheck: # slim 이미지에는 curl이 없어 python으로 확인한다
       test:
