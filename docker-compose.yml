@@ -66,5 +66,5 @@ services:
 
 volumes:
   api-logs:
-  # stock-agent-data:
-  # stock-agent-logs:
+  stock-agent-data:
+  stock-agent-logs:
