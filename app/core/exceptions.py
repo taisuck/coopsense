@@ -27,3 +27,7 @@ class NotFoundError(DomainError):
 
 class ConflictError(DomainError):
     """비즈니스 규칙 위반"""
+
+
+class ServiceUnavailableError(DomainError):
+    """일시적으로 처리할 수 없음 (대기열이 가득 참, 외부 서버 장애 등)"""

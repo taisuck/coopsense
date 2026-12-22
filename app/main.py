@@ -17,6 +17,7 @@ from app.core.exceptions import (
     DomainError,
     ForbiddenError,
     NotFoundError,
+    ServiceUnavailableError,
     UnauthorizedError,
 )
 from app.core.logger import setup_logging
@@ -24,7 +25,8 @@ from app.routers.admin_api_keys.router import router as admin_api_keys_router
 from app.routers.admin_users.router import router as admin_users_router
 from app.routers.api_keys.router import router as api_keys_router
 from app.routers.auth.router import router as auth_router
-from app.routers.llm.router import router as llm_router
+from app.routers.chat.lifecycle import start_chat, stop_chat
+from app.routers.chat.router import router as chat_router
 from app.routers.stocks.router import router as stocks_router
 from app.routers.users.router import router as users_router
 from app.routers.watchlist.router import router as watchlist_router
@@ -39,18 +41,22 @@ ERROR_STATUS: dict[type[DomainError], int] = {
     ForbiddenError: status.HTTP_403_FORBIDDEN,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    ServiceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     client = await init_db()
+    # 채팅 워커와 MQTT 발송기. 브로커에 접속하지 못해도 앱은 뜬다.
+    await start_chat()
     logger.info(
         "coopsense API 시작 (log_level=%s, log_dir=%s)",
         settings.log_level,
         settings.log_dir,
     )
     yield
+    await stop_chat()
     await client.close()
     logger.info("coopsense API 종료")
 
@@ -66,7 +72,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(llm_router, prefix="/api/v1")
+app.include_router(chat_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(admin_users_router, prefix="/api/v1")

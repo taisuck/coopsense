@@ -12,6 +12,8 @@ FastAPI 기반 백엔드. LLM 연동 API와 openAPI를 제공한다.
 
 - 가상환경: `.venv\Scripts\activate`
 - 서버 실행: `python -m uvicorn app.main:app --reload --port 8000`
+  - Windows에서 MQTT 브로커까지 붙여 개발하려면 `--reload`를 붙여 실행해야 한다. uvicorn은 `--reload`가 없으면 Windows에서 ProactorEventLoop를 쓰는데, aiomqtt는 `loop.add_reader`를 쓰므로 이 루프에서는 브로커에 접속하지 못한다 (`app/routers/chat/broker.py` 주석).
+  - API는 단일 프로세스(workers 1)를 전제로 한다. 채팅 워커의 대기열·접수 lock이 프로세스 안에 있고, 시작 시 `processing` 질문을 `server_restarted`로 실패 처리하기 때문이다. `--workers`를 늘리지 않는다.
 - 테스트: `pytest`
 - 린트/포맷: `ruff check .` / `ruff format .`
 
@@ -22,7 +24,7 @@ app/
 ├── main.py              # 앱 생성, lifespan, 라우터 등록, 예외 핸들러
 ├── core/                # config, database, 공통 유틸
 └── routers/             # OpenAPI 항목별 폴더
-    └── {항목}/          # 예: auth, users, admin_users, llm
+    └── {항목}/          # 예: auth, users, admin_users, chat
         ├── router.py        # (필수) HTTP 입출력만 담당
         ├── schemas.py       # Pydantic 요청/응답
         ├── service.py       # 비즈니스 로직
@@ -52,7 +54,7 @@ app/
 
 - 타입 힌트 필수, `Annotated` 의존성 별칭 사용 (예: `UserServiceDep`)
 - import는 `from app.xxx import ...` 절대 경로만 사용 (상대 경로 금지)
-- 라우터 파일에서 객체를 가져올 때는 `from app.routers.llm.router import router as llm_router`처럼 모듈 안의 객체를 직접 import한다.
+- 라우터 파일에서 객체를 가져올 때는 `from app.routers.chat.router import router as chat_router`처럼 모듈 안의 객체를 직접 import한다.
 - 주석과 docstring은 한국어로 작성한다.
 
 ## 환경 설정
@@ -60,6 +62,12 @@ app/
 - 설정은 `.env`에서 읽는다 (`app/core/config.py`). 필요한 키: `MONGODB_URL`, `MONGODB_DB`, `OLLAMA_URL`, ...
 - `OLLAMA_URL`은 `app/core/rag_chain.py`의 `ChatOllama` `base_url`로 쓴다. 기본값은 `http://localhost:11434`이다.
 - RAG 벡터 DB는 원격 Chroma 서버를 쓴다. `CHROMA_DB_HOST`, `CHROMA_DB_PORT`, `CHROMA_DB_TENANT`, `CHROMA_DB_DATABASE`, `CHROMA_DB_COLLECTION_NAME`으로 정하고, 앱 시작 때 접속하지 못하면 앱이 뜨지 않는다. 자세한 내용은 @docs/rag.md
+- 채팅(`app/routers/chat/`)은 질문을 HTTP로 받아 백그라운드 워커가 처리하고, 결과를 MQTT(공용 Mosquitto, Dynamic Security)로 알린다. 자세한 내용은 @docs/mqtt.md
+  - 채팅 처리: `LLM_TIMEOUT_SECONDS`(RAG 처리 제한 시간, 기본 600초), `CHAT_WORKER_CONCURRENCY`(동시 처리 수, 기본 1), `CHAT_QUEUE_LIMIT`(전체 미완료 질문 상한, 넘으면 503)
+  - 브로커 접속: `MQTT_HOST`, `MQTT_PORT`(내부 TCP 리스너), `MQTT_USERNAME`/`MQTT_PASSWORD`(알림 publish용 서비스 계정), `MQTT_ADMIN_USERNAME`/`MQTT_ADMIN_PASSWORD`(브라우저용 계정을 만들고 지우는 Dynamic Security 관리자 계정)
+  - 브라우저 접속: `MQTT_PUBLIC_URL`(브라우저가 접속할 WebSocket 주소, 비우면 웹이 현재 출처로 `wss://<host>/mqtt`를 만든다), `MQTT_TOPIC_PREFIX`(토픽 앞부분, 기본 `coopsense`)
+  - 브라우저용 계정 관리: `MQTT_ADMIN_TIMEOUT_SECONDS`(관리 명령 응답 대기, 넘으면 접속 정보 발급 503), `MQTT_CLIENT_TTL_HOURS`(계정 수명), `MQTT_CLIENTS_PER_USER`(사용자당 계정 수 상한)
+  - 앱 시작 때 브로커에 접속하지 못해도 앱은 뜬다 (Chroma와 다름). 백그라운드에서 다시 접속하며, 그동안 결과 알림 발송과 접속 정보 발급(`POST /chat/mqtt-credentials`, 503)만 실패한다. 질문 접수·처리·히스토리는 동작한다.
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
@@ -74,4 +82,7 @@ app/
 
 - DB 스키마와 인덱스: @docs/database.md
 - RAG(원격 Chroma, Ollama) 구성: @docs/rag.md
+- 채팅 MQTT 알림과 Mosquitto 운영: @docs/mqtt.md
+- API 설계 규칙(비동기 접수, 커서 페이징, 오류 코드): @docs/api.md
+- 기획서와 화면 명세: `docs/prd/`, `docs/ui/` (예: `49-mqtt-async-chat.md`)
 - openapi 스펙: @docs/openapi.yml, @docs/openapi-admin.yml

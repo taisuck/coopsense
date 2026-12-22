@@ -1,3 +1,4 @@
+import logging
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
@@ -23,7 +24,6 @@ from app.routers.auth.repository import (
     RefreshTokenRepository,
     UserRepository,
 )
-import logging
 
 logger = logging.getLogger(__name__)
 

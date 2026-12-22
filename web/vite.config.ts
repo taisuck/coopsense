@@ -14,6 +14,13 @@ export default defineConfig(({ mode }) => {
       // 백엔드(FastAPI)로 API 요청을 넘겨서 쿠키를 같은 출처로 주고받는다.
       proxy: {
         '/api': env.DEV_PROXY_TARGET || 'http://localhost:8000',
+        // 채팅 결과 알림(MQTT over WebSocket). 브라우저는 같은 출처 ws://localhost:<port>/mqtt로 접속하고
+        // 개발 서버가 브로커(Mosquitto의 websockets 리스너)로 넘긴다. 경로는 그대로 넘긴다.
+        '/mqtt': {
+          target: env.DEV_MQTT_PROXY_TARGET || 'ws://localhost:9001',
+          ws: true,
+          changeOrigin: true,
+        },
       },
     },
     test: {

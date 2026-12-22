@@ -24,6 +24,8 @@ from app.routers.auth.repository import (
     RefreshTokenRepository,
     UserRepository,
 )
+from app.routers.chat.repository import ChatMessageRepository
+from app.routers.chat.service import MqttCredentialService
 
 KST = timezone(timedelta(hours=9))
 SELF_MESSAGE = "본인 계정은 변경할 수 없습니다."
@@ -39,11 +41,15 @@ class AdminUserService:
         identities: Annotated[IdentityRepository, Depends()],
         tokens: Annotated[RefreshTokenRepository, Depends()],
         api_keys: Annotated[ApiKeyRepository, Depends()],
+        chat_messages: Annotated[ChatMessageRepository, Depends()],
+        mqtt: Annotated[MqttCredentialService, Depends()],
     ) -> None:
         self.users = users
         self.identities = identities
         self.tokens = tokens
         self.api_keys = api_keys
+        self.chat_messages = chat_messages
+        self.mqtt = mqtt
 
     async def list_users(self, params: UserSearchParams) -> UserListResponse:
         rows, total = await self.users.search(**params.model_dump())
@@ -152,6 +158,9 @@ class AdminUserService:
         # 중간에 실패해도 다시 삭제할 수 있도록 회원 문서를 마지막에 지운다.
         await self.tokens.delete_by_user(user_id)
         await self.api_keys.delete_by_user(user_id)
+        await self.chat_messages.delete_by_user(user_id)
+        # 브라우저용 MQTT 계정과 역할. 브로커 오류는 로그만 남기고 삭제를 막지 않는다.
+        await self.mqtt.remove_users([user_id], delete_roles=True)
         await self.identities.delete_by_user(user_id)
         await self.users.delete(user_id)
 
@@ -181,6 +190,9 @@ class AdminUserService:
         )
         if disabled:
             await self.tokens.revoke_by_users(user_ids)
+            # 이미 받은 MQTT 비밀번호로도 접속할 수 없게 계정을 지운다.
+            # 대상 전원을 관리 명령 한 번으로 지운다 (브로커 장애 때 사용자마다 기다리지 않게).
+            await self.mqtt.remove_users(user_ids)
 
 
 AdminUserServiceDep = Annotated[AdminUserService, Depends()]
