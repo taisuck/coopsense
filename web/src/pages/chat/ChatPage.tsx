@@ -117,8 +117,9 @@ export default function ChatPage() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [active, refresh])
 
-  // 보조 폴링: 실시간 알림이 정상이 아니고 미완료 질문이 있을 때만 30초마다
-  const shouldPoll = active && hasPending && realtime !== 'connected'
+  // 보조 폴링: 미완료 질문이 있을 때만 30초마다. 연결이 정상이어도 알림은 유실될 수 있으므로
+  // (예: 브로커는 권한 없는 발행을 오류 없이 버린다) 실시간 연결 상태와 관계없이 확인한다.
+  const shouldPoll = active && hasPending
   useEffect(() => {
     if (!shouldPoll) return
     const timer = setInterval(refresh, POLL_INTERVAL_MS)

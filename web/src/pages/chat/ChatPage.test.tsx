@@ -340,6 +340,26 @@ it('접속 정보가 503이면 실시간 알림 꺼짐을 보이고 미완료 �
   expect(historyCalls().length).toBeGreaterThanOrEqual(2)
 })
 
+it('연결이 정상인데 알림이 오지 않아도 30초마다 확인해 답변을 보이고, 완료되면 확인을 멈춘다', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const pending = msg(1, { status: 'processing', answer: null, started_at: new Date().toISOString() })
+  const { historyCalls, setAll } = setup([pending])
+  renderRoute('/chat')
+  await screen.findByText('질문 1')
+  await connectMqtt()
+  await waitFor(() => expect(historyCalls()).toHaveLength(2))
+
+  setAll([{ ...pending, status: 'completed', answer: '알림 없이 받은 답변' }])
+  await act(() => vi.advanceTimersByTimeAsync(30_000))
+  expect(await screen.findByText('알림 없이 받은 답변')).toBeInTheDocument()
+  // 연결은 정상이므로 끊김 안내는 보이지 않는다
+  expect(screen.queryByText('실시간 알림이 끊겨 30초마다 답변을 확인합니다.')).not.toBeInTheDocument()
+
+  const calls = historyCalls().length
+  await act(() => vi.advanceTimersByTimeAsync(90_000))
+  expect(historyCalls()).toHaveLength(calls)
+})
+
 it('페이지가 다시 보이면 기록을 다시 받는다', async () => {
   const { historyCalls } = setup([msg(1)])
   renderRoute('/chat')
