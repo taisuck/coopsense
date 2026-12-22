@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     # MQTT 브로커 (Mosquitto, Dynamic Security). API는 내부망 TCP 리스너로 접속한다.
     mqtt_host: str = "localhost"
     mqtt_port: int = 1883
+    # True면 TLS로 접속하고 서버 인증서를 검증한다 (보통 포트 8883). 리스너 설정과 맞아야 한다.
+    mqtt_tls: bool = False
     # 결과 알림을 publish 하는 서비스 계정
     mqtt_username: str = ""
     mqtt_password: str = ""

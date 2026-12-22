@@ -64,7 +64,7 @@ app/
 - RAG 벡터 DB는 원격 Chroma 서버를 쓴다. `CHROMA_DB_HOST`, `CHROMA_DB_PORT`, `CHROMA_DB_TENANT`, `CHROMA_DB_DATABASE`, `CHROMA_DB_COLLECTION_NAME`으로 정하고, 앱 시작 때 접속하지 못하면 앱이 뜨지 않는다. 자세한 내용은 @docs/rag.md
 - 채팅(`app/routers/chat/`)은 질문을 HTTP로 받아 백그라운드 워커가 처리하고, 결과를 MQTT(공용 Mosquitto, Dynamic Security)로 알린다. 자세한 내용은 @docs/mqtt.md
   - 채팅 처리: `LLM_TIMEOUT_SECONDS`(RAG 처리 제한 시간, 기본 600초), `CHAT_WORKER_CONCURRENCY`(동시 처리 수, 기본 1), `CHAT_QUEUE_LIMIT`(전체 미완료 질문 상한, 넘으면 503)
-  - 브로커 접속: `MQTT_HOST`, `MQTT_PORT`(내부 TCP 리스너), `MQTT_USERNAME`/`MQTT_PASSWORD`(알림 publish용 서비스 계정), `MQTT_ADMIN_USERNAME`/`MQTT_ADMIN_PASSWORD`(브라우저용 계정을 만들고 지우는 Dynamic Security 관리자 계정)
+  - 브로커 접속: `MQTT_HOST`, `MQTT_PORT`(TCP 리스너), `MQTT_TLS`(TLS 접속 여부, 기본 false. 리스너와 맞지 않으면 접속하지 못한다), `MQTT_USERNAME`/`MQTT_PASSWORD`(알림 publish용 서비스 계정), `MQTT_ADMIN_USERNAME`/`MQTT_ADMIN_PASSWORD`(브라우저용 계정을 만들고 지우는 Dynamic Security 관리자 계정)
   - 브라우저 접속: `MQTT_PUBLIC_URL`(브라우저가 접속할 WebSocket 주소, 비우면 웹이 현재 출처로 `wss://<host>/mqtt`를 만든다), `MQTT_TOPIC_PREFIX`(토픽 앞부분, 기본 `coopsense`)
   - 브라우저용 계정 관리: `MQTT_ADMIN_TIMEOUT_SECONDS`(관리 명령 응답 대기, 넘으면 접속 정보 발급 503), `MQTT_CLIENT_TTL_HOURS`(계정 수명), `MQTT_CLIENTS_PER_USER`(사용자당 계정 수 상한)
   - 앱 시작 때 브로커에 접속하지 못해도 앱은 뜬다 (Chroma와 다름). 백그라운드에서 다시 접속하며, 그동안 결과 알림 발송과 접속 정보 발급(`POST /chat/mqtt-credentials`, 503)만 실패한다. 질문 접수·처리·히스토리는 동작한다.

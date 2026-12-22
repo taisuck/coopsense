@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import ssl
 import time
 from datetime import UTC, datetime, timedelta
 from itertools import pairwise
@@ -709,9 +710,10 @@ class FakeAdminClient:
 
     reply = staticmethod(lambda commands: [])
     sent: ClassVar[list] = []
+    last_kwargs: ClassVar[dict] = {}
 
     def __init__(self, *args, **kwargs):
-        self.kwargs = kwargs
+        FakeAdminClient.last_kwargs = kwargs
         self.replies = []
 
     async def __aenter__(self):
@@ -805,3 +807,52 @@ def test_admin_connection_error_is_broker_error(monkeypatch):
     monkeypatch.setattr(broker.aiomqtt, "Client", Refused)
     with pytest.raises(BrokerError):
         asyncio.run(DynSecAdmin().execute([{"command": "listClients"}]))
+
+
+# ---- TLS 접속 (MQTT_TLS) ----
+
+
+def assert_tls(context, enabled):
+    """켜면 인증서와 호스트 이름을 검증하는 설정, 끄면 평문(None)"""
+    if not enabled:
+        assert context is None
+        return
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname is True
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_admin_tls(admin_client, monkeypatch, enabled):
+    monkeypatch.setattr(settings, "mqtt_tls", enabled)
+    admin_client.reply = staticmethod(lambda commands: [json.dumps(respond(commands))])
+    asyncio.run(DynSecAdmin().execute([{"command": "listClients"}]))
+    assert_tls(admin_client.last_kwargs["tls_context"], enabled)
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_publisher_tls(monkeypatch, enabled):
+    monkeypatch.setattr(settings, "mqtt_tls", enabled)
+
+    async def connect_once():
+        connected = asyncio.Event()
+        captured = {}
+
+        class Client:
+            def __init__(self, *args, **kwargs):
+                captured.update(kwargs)
+
+            async def __aenter__(self):
+                connected.set()
+                raise OSError("stop here")
+
+            async def __aexit__(self, *exc):
+                return None
+
+        monkeypatch.setattr(broker.aiomqtt, "Client", Client)
+        task = asyncio.create_task(broker.MqttPublisher()._connect_loop())
+        await asyncio.wait_for(connected.wait(), 5)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return captured
+
+    assert_tls(asyncio.run(connect_once())["tls_context"], enabled)
