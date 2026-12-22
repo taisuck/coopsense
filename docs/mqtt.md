@@ -47,9 +47,11 @@ MongoDB, Ollama, Chroma처럼 coopsense의 `docker-compose.yml` 밖에서 따로
 | 리스너 | 포트(예) | 누가 쓰나 | 노출 범위 |
 | ------ | -------- | --------- | --------- |
 | MQTT TCP | 1883 | API 서비스 계정·API 관리자 계정 (`MQTT_HOST`, `MQTT_PORT`), 운영자의 `mosquitto_ctrl` | 내부망만 (같은 서버 또는 사내망·Tailscale) |
+| MQTT TCP + TLS | 8883 | 1883 대신 쓸 수 있다 (`MQTT_TLS=true`) | 내부망 권장 |
 | WebSocket (`protocol websockets`) | 9001 | 브라우저 (web nginx `/mqtt` 경유) | 내부망만. 앞단 TLS 종료 지점·web nginx에서만 접근 |
 
-- 두 리스너 모두 평문이다. 외부에 직접 열지 않는다.
+- 1883과 9001은 평문이다. 외부에 직접 열지 않는다.
+- 8883처럼 TLS 리스너(`certfile`, `keyfile`)를 쓰면 `MQTT_TLS=true`로 한다. API는 시스템 CA로 인증서를 검증하므로 공인 인증서(Let's Encrypt 등)가 필요하고, `MQTT_HOST`는 인증서의 도메인과 같아야 한다. 인증서가 만료되면 API도 접속하지 못한다.
 - 개발 서버(`npm run dev`)는 `/mqtt`를 `DEV_MQTT_PROXY_TARGET`(기본 `ws://localhost:9001`)으로 넘긴다.
 
 설정 파일 예 (`mosquitto.conf`, **확인 필요**: Mosquitto 세부 버전에 따라 플러그인 경로와 지시어가 다를 수 있다)
@@ -163,7 +165,8 @@ CTRL addClientRole <coopsense-api-publisher> coopsense-api-publisher
 
 | 키 | 값 |
 | -- | -- |
-| `MQTT_HOST`, `MQTT_PORT` | 브로커의 내부 TCP 리스너 (기본 `localhost`, `1883`) |
+| `MQTT_HOST`, `MQTT_PORT` | 브로커의 TCP 리스너 (기본 `localhost`, `1883`). WebSocket 포트가 아니다 |
+| `MQTT_TLS` | TLS 리스너면 `true` (기본 `false`) |
 | `MQTT_USERNAME`, `MQTT_PASSWORD` | 3.4의 서비스 계정 |
 | `MQTT_ADMIN_USERNAME`, `MQTT_ADMIN_PASSWORD` | 3.3의 API 관리자 계정 |
 | `MQTT_PUBLIC_URL` | 보통 비워 둔다 (웹이 현재 출처로 `wss://<host>/mqtt`를 만든다) |
@@ -258,6 +261,7 @@ CTRL deleteRole coopsense-user-<userId>
 | `만료된 MQTT 계정 N개를 지움` / `만료된 MQTT 계정 정리 실패` | 정리 작업 결과 |
 | `질문 거절(503, 대기열 가득 참)` | `CHAT_QUEUE_LIMIT` 도달 |
 
+- `Connection reset by peer`와 `Operation timed out`이 함께 반복되면 포트와 `MQTT_TLS`가 맞는지 본다. TLS 리스너에 평문으로 접속하거나 `MQTT_PORT`에 WebSocket 포트를 적으면 이렇게 된다.
 - Windows에서 `--reload` 없이 API를 띄우면 aiomqtt가 ProactorEventLoop에서 접속하지 못해 연결 실패 로그가 반복된다. `app/CLAUDE.md`의 명령어 절대로 `--reload`로 띄운다.
 
 ## 8. 점검 방법

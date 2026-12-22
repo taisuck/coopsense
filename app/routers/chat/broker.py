@@ -14,6 +14,7 @@ import contextlib
 import json
 import logging
 import secrets
+import ssl
 from typing import Annotated, Any
 
 import aiomqtt
@@ -48,6 +49,11 @@ def user_topic(user_id: str) -> str:
 def _client_identifier(kind: str) -> str:
     """API 쪽 MQTT client ID. 같은 계정으로 여러 연결이 생겨도 서로 끊지 않게 난수를 붙인다."""
     return f"coopsense-api-{kind}-{secrets.token_hex(6)}"
+
+
+def _tls_context() -> ssl.SSLContext | None:
+    """MQTT_TLS가 켜져 있으면 인증서와 호스트 이름을 검증하는 TLS 설정, 아니면 None(평문)."""
+    return ssl.create_default_context() if settings.mqtt_tls else None
 
 
 class MqttPublisher:
@@ -95,6 +101,7 @@ class MqttPublisher:
                     password=settings.mqtt_password or None,
                     identifier=_client_identifier("publisher"),
                     clean_session=True,
+                    tls_context=_tls_context(),
                 ) as client:
                     self._client = client
                     delay = RECONNECT_MIN_SECONDS
@@ -163,6 +170,7 @@ class DynSecAdmin:
                     password=settings.mqtt_admin_password or None,
                     identifier=_client_identifier("admin"),
                     clean_session=True,
+                    tls_context=_tls_context(),
                 ) as client:
                     await client.subscribe(RESPONSE_TOPIC, qos=1)
                     await client.publish(
