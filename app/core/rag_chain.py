@@ -1,11 +1,13 @@
-import chromadb
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_ollama import ChatOllama, OllamaEmbeddings
-from langchain_chroma import Chroma
-from langchain_core.prompts import ChatPromptTemplate
+from typing import Any
 
-from langchain_core.runnables import RunnablePassthrough, RunnableParallel
+import chromadb
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableParallel, RunnablePassthrough
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_ollama import ChatOllama
 
 from app.core.config import settings
 
@@ -25,11 +27,19 @@ vectorstore = Chroma(
     collection_name=settings.chroma_db_collection_name,
     embedding_function=embedding_model,
 )
-retriever = vectorstore.as_retriever(search_kwargs={"k": 4}) 
+retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 
-llm = ChatOllama( base_url=settings.ollama_url, 
-    sync_client_kwargs={"timeout": 60},
-    async_client_kwargs={"timeout": 120}, model="qwen2.5", temperature=0) # 환각 억제를 위해 temperature=0
+# 전체 처리 시간 제한은 채팅 워커가 LLM_TIMEOUT_SECONDS로 건다.
+# HTTP 클라이언트가 먼저 끊지 않도록 그보다 조금 길게 잡는다.
+OLLAMA_TIMEOUT_SECONDS = settings.llm_timeout_seconds + 30
+
+llm = ChatOllama(
+    base_url=settings.ollama_url,
+    sync_client_kwargs={"timeout": OLLAMA_TIMEOUT_SECONDS},
+    async_client_kwargs={"timeout": OLLAMA_TIMEOUT_SECONDS},
+    model="qwen2.5",
+    temperature=0,  # 환각 억제를 위해 temperature=0
+)
 
 template = """당신은 사내 문서를 안내하는 어시스턴트입니다.
 반드시 아래 [참고 문서]에 있는 내용만을 바탕으로 정확하게 답변하세요.
@@ -43,15 +53,24 @@ template = """당신은 사내 문서를 안내하는 어시스턴트입니다.
 
 prompt = ChatPromptTemplate.from_template(template)
 
-def format_docs(docs):
-    return "\n\n".join(f"[출처: {doc.metadata.get('page', 0)+1}페이지]\n{doc.page_content}" for doc in docs)
 
-# 3. RAG 체인 실행
+def format_docs(docs: list[Document]) -> str:
+    return "\n\n".join(
+        f"[출처: {doc.metadata.get('page', 0) + 1}페이지]\n{doc.page_content}"
+        for doc in docs
+    )
+
+
+def _format_context(x: dict[str, Any]) -> str:
+    return format_docs(x["context"])
+
+
+# RAG 체인. 결과는 {"context": 검색된 문서 목록, "question": 질문, "answer": 답변}
 rag_chain = RunnableParallel(
     {"context": retriever, "question": RunnablePassthrough()}
 ).assign(
     answer=(
-        RunnablePassthrough.assign(context=lambda x: format_docs(x["context"]))
+        RunnablePassthrough.assign(context=_format_context)
         | prompt
         | llm
         | StrOutputParser()

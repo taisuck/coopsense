@@ -16,6 +16,8 @@
 users 1 ──── N identities        (user_id 참조)
 users 1 ──── N refresh_tokens    (user_id 참조)
 users 1 ──── N api_keys          (user_id 참조)
+users 1 ──── N chat_messages     (user_id 참조)
+users 1 ──── N mqtt_clients      (user_id 참조)
 ```
 
 - 한 사용자가 여러 소셜 계정(구글, 카카오 등)을 연결할 수 있으므로 `identities`를 분리한다.
@@ -169,6 +171,108 @@ users 1 ──── N api_keys          (user_id 참조)
 - 키 주인이 비활성화(`disabled`)되면 키도 쓸 수 없다.
 - 한 사용자의 활성 키는 최대 20개다.
 
+## chat_messages
+
+사용자별 단일 대화의 질문·답변 기록 (#49). 질문 1개와 그 답변 1개가 문서 하나(한 턴)다.
+사용자 문서에 배열로 embed하지 않는다 (무한히 커지는 배열 금지). 모델은 `app/routers/chat/models.py`의 `ChatMessage`.
+
+| 필드             | 타입                                                     | 필수 | 설명                                                                                                   |
+| ---------------- | -------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| `_id`            | ObjectId                                                 | O    | 기본 키. 생성 순서 정렬과 히스토리 커서(`before`)로 쓴다                                               |
+| `user_id`        | ObjectId                                                 | O    | `users._id` 참조 (질문한 사람)                                                                         |
+| `question`       | string                                                   | O    | 질문. 앞뒤 공백을 뺀 값을 저장한다. 1~2,000 코드 포인트                                                |
+| `answer`         | string \| null                                           |      | 답변 전체. `completed`일 때만 값이 있다 (빈 문자열일 수 있음). 그 밖에는 null                          |
+| `sources`        | int[]                                                    | O    | 참고 페이지 번호 (1부터, 중복 없이 오름차순). `completed` 전에는 빈 배열. 페이지 수만큼만 커진다       |
+| `status`         | `"queued"` \| `"processing"` \| `"completed"` \| `"failed"` | O    | 처리 상태 (기본 `queued`). 아래 "상태 전이"                                                            |
+| `pending`        | bool                                                     | O    | 미완료(`queued`/`processing`)이면 true, 끝나면 false. 사용자당 미완료 1건을 DB에서 보장하는 용도(내부 필드, API에 노출 안 함) |
+| `error_code`     | string(enum) \| null                                     |      | 실패 사유 코드. `failed`일 때만 값이 있다. 아래 "error_code"                                           |
+| `created_at`     | datetime                                                 | O    | 접수 시각. TTL 기준                                                                                    |
+| `started_at`     | datetime \| null                                         |      | 처리 시작 시각 (`processing`으로 바뀐 때)                                                              |
+| `completed_at`   | datetime \| null                                         |      | 처리 종료 시각 (`completed`/`failed`로 바뀐 때)                                                        |
+| `schema_version` | int                                                      | O    | 스키마 버전 (현재 1)                                                                                   |
+
+**인덱스**
+
+| 키                        | 옵션                                                         | 이유                                                                                                     |
+| ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `(user_id, _id desc)`     |                                                              | 내 히스토리 최신순 조회와 `before` 커서 (`{user_id, _id: {$lt: before}}` 정렬 `_id desc`)                |
+| `user_id`                 | unique, partial (`pending: true`인 문서만)                   | 사용자당 미완료 1건을 원자적으로 보장. 두 번째 미완료 문서 insert는 DuplicateKeyError → 409              |
+| `(status, created_at)`    |                                                              | 전체 대기열 개수(`status in [queued, processing]`, 503 판단), 시작 시 복구(`queued`를 오래된 순으로 다시 큐에) |
+| `created_at`              | TTL (`expireAfterSeconds=7776000`, 90일)                     | 90일 지난 기록 자동 삭제 (D3)                                                                            |
+
+- partial 필터는 `{pending: {$eq: true}}`처럼 등호만 쓴다 (`$in` 필터는 MongoDB 버전에 따라 지원이 다르므로 쓰지 않는다).
+- TTL 값을 바꾸려면 인덱스를 다시 만들거나 `collMod`를 써야 한다. 그래서 설정 키로 두지 않고 코드 상수로 둔다.
+
+**상태 전이**
+
+```
+          (POST 접수)                워커가 원자적으로 가져감
+ (없음) ─────────────▶ queued ───────────────────────────────▶ processing ──성공──▶ completed
+                         │   (앱 재시작: 다시 큐에 넣음)            │
+                         │                                          ├──실패──▶ failed(llm_timeout | llm_unavailable | internal_error)
+                         │                                          └──앱 재시작 시 남아 있음──▶ failed(server_restarted)
+```
+
+| 전이                          | 조건과 갱신 필드                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 생성 → `queued`               | `pending=true`, `answer=null`, `sources=[]`, `error_code=null`, `started_at=null`, `completed_at=null`                  |
+| `queued` → `processing`       | `find_one_and_update({_id, status: "queued"}, {status: "processing", started_at: now})`. 갱신 결과가 없으면 처리하지 않는다 (중복 처리 방지) |
+| `processing` → `completed`    | `{_id, status: "processing"}` 조건. `answer`, `sources`, `completed_at=now`, `pending=false`                            |
+| `processing` → `failed`       | `{_id, status: "processing"}` 조건. `error_code`, `completed_at=now`, `pending=false`. 오류 원문은 로그에만 남긴다       |
+| 시작 시 `processing` → `failed` | `error_code=server_restarted`, `completed_at=now`, `pending=false`                                                   |
+
+- `completed`, `failed`는 끝 상태다. 다시 바뀌지 않는다. "다시 질문"은 새 문서를 만든다.
+- `queued`는 실패로 바꾸지 않는다. 앱이 다시 뜨면 `created_at` 순으로 다시 큐에 넣는다.
+- **[가정]** API는 단일 프로세스다. 프로세스가 여럿이 되면 "시작 시 `processing` → `failed`"가 다른 프로세스의 작업을 끊으므로, 그때는 처리 프로세스 식별자나 lease 필드를 추가해야 한다.
+
+**error_code**
+
+| 값                 | 뜻                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `llm_timeout`      | RAG 처리(검색 + 생성)가 `LLM_TIMEOUT_SECONDS`(기본 600초)를 넘김                        |
+| `llm_unavailable`  | Ollama 또는 Chroma에 연결하지 못했거나 그 서버가 오류 응답을 줌                          |
+| `server_restarted` | 처리 중에 API가 다시 시작됨                                                            |
+| `internal_error`   | 그 밖의 예상하지 못한 오류                                                             |
+
+- 클라이언트는 모르는 값을 받으면 기본 실패 문구를 보여 준다. 값은 나중에 늘어날 수 있다 (늘리는 것은 호환 변경으로 본다).
+
+**규칙**
+
+- 조회는 항상 `user_id = 현재 사용자` 조건을 붙인다. 다른 사람의 메시지는 어떤 API로도 돌려주지 않는다.
+- 사용자당 미완료 1건(409)은 partial unique 인덱스로 보장한다. 전체 대기열 20건(503)은 insert 전에 개수를 세서 판단한다. 단일 프로세스에서는 접수 처리를 프로세스 안의 lock으로 감싸 상한을 넘지 않게 한다.
+- 회원을 삭제하면 그 사용자의 메시지도 함께 지운다 (api_keys와 같은 규칙).
+- 대화 기록 삭제 API는 없다 (D2). 90일 TTL로만 지운다.
+
+## mqtt_clients
+
+브라우저용 MQTT 계정(Mosquitto Dynamic Security의 client) 발급 기록 (#49). 계정의 원본은 브로커(`dynamic-security.json`)이고,
+이 컬렉션은 "어떤 계정을 언제 만들었는지"를 기억해 만료 계정을 브로커에서 지우는 데 쓴다. 모델은 `app/routers/chat/models.py`의 `MqttClient`. 브로커 운영은 `docs/mqtt.md`.
+
+| 필드         | 타입     | 필수 | 설명                                                                             |
+| ------------ | -------- | ---- | -------------------------------------------------------------------------------- |
+| `_id`        | ObjectId | O    | 기본 키                                                                          |
+| `user_id`    | ObjectId | O    | `users._id` 참조                                                                 |
+| `username`   | string   | O    | Dynamic Security client 이름. `coopsense-user-{userId}-{난수 16 hex}`            |
+| `client_id`  | string   | O    | 그 계정에 묶은 MQTT client ID (`username`과 같은 값)                              |
+| `created_at` | datetime | O    | 발급 시각                                                                        |
+| `expires_at` | datetime | O    | 정리 대상이 되는 시각 (`created_at + MQTT_CLIENT_TTL_HOURS`)                     |
+
+- **비밀번호는 저장하지 않는다** (해시도 저장하지 않는다. 브로커만 가진다).
+
+**인덱스**
+
+| 키                     | 옵션   | 이유                                                                                   |
+| ---------------------- | ------ | -------------------------------------------------------------------------------------- |
+| `username`             | unique | 계정 중복 방지, 정리 작업에서 조회                                                     |
+| `(user_id, created_at)`|        | 사용자별 계정 개수 확인과 가장 오래된 계정 정리, 회원 삭제·비활성화 시 일괄 삭제       |
+| `expires_at`           |        | 만료 계정 정리 작업. 브로커 계정을 먼저 지운 뒤 문서를 지워야 하므로 TTL은 쓰지 않는다 |
+
+**규칙**
+
+- 정리 작업(API 안의 주기 작업)은 `expires_at`이 지난 문서마다 브로커에 `deleteClient`를 보내고, 성공하거나 "없는 client" 응답이면 문서를 지운다. 브로커가 내려가 있으면 다음 주기에 다시 한다.
+- 한 사용자의 계정이 `MQTT_CLIENTS_PER_USER`개를 넘으면 가장 오래된 것부터 브로커와 이 컬렉션에서 지운다.
+- 회원 삭제·비활성화 시 그 사용자의 계정을 모두 브로커에서 지우고 문서도 지운다 (PRD F-S2, F-S7). 사용자 역할(role) `coopsense-user-{userId}`는 회원 삭제 때만 지운다.
+
 ## 설계 원칙
 
 - 새 필드는 기본값이 있는 선택 필드로 추가해 기존 문서와 호환시킨다.
@@ -184,3 +288,4 @@ users 1 ──── N api_keys          (user_id 참조)
 | 2026-12-03 | 최초 작성 (users, identities, refresh_tokens)             | 1              |
 | 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1              |
 | 2026-12-10 | api_keys 컬렉션 추가                                      | 1              |
+| 2026-12-21 | chat_messages, mqtt_clients 컬렉션 추가 (#49)             | 1              |

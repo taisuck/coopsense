@@ -1,15 +1,17 @@
 # RAG 구성 (원격 Chroma + Ollama)
 
-채팅 답변(`POST /llm/stream`)은 사내 문서를 검색해 그 내용으로만 답하는 RAG 체인으로 만든다.
+채팅 답변은 사내 문서를 검색해 그 내용으로만 답하는 RAG 체인으로 만든다.
+질문은 `POST /chat/messages`로 접수되고, 채팅 백그라운드 워커(`app/routers/chat/worker.py`)가 RAG 체인을 불러 답변을 만든다.
+결과는 DB(`chat_messages`)에 저장한 뒤 MQTT로 알린다 ([mqtt.md](mqtt.md)). 예전의 `POST /llm/stream`(SSE)은 #49에서 없앴다.
 벡터 DB(Chroma)와 LLM(Ollama)은 공용 인프라로 따로 띄우고, 앱은 주소로 접속한다.
 
 ```
 [init/run_langchain.py] ──문서 적재──▶ [원격 Chroma 서버]
                                          ▲ 검색 (질문 임베딩은 앱이 계산)
-[브라우저] ─/llm/stream─▶ [app: rag_chain] ─────┘
-                                │ 프롬프트 + 참고 문서
-                                ▼
-                          [Ollama: qwen2.5]
+[브라우저] ─POST /chat/messages─▶ [app: chat 워커 → rag_chain] ─┘
+                                         │ 프롬프트 + 참고 문서
+                                         ▼
+                                   [Ollama: qwen2.5]
 ```
 
 ## 구성 요소
@@ -34,6 +36,7 @@
 | `CHROMA_DB_DATABASE` | `default_database` | 데이터베이스. 문서를 넣은 곳과 같아야 한다 (개발계: `coopsense`) |
 | `CHROMA_DB_COLLECTION_NAME` | `coopsense` | 컬렉션 이름 |
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama 서버 주소 |
+| `LLM_TIMEOUT_SECONDS` | `600` | 질문 하나의 RAG 처리(검색 + 생성) 전체 제한 시간(초). 넘기면 `failed(llm_timeout)` |
 
 - tenant와 database는 Chroma 서버에 **미리 있어야** 한다. 없으면 앱이 시작되지 않는다.
 - database를 잘못 적으면 접속은 되지만 컬렉션을 찾지 못한다. 문서를 넣을 때 쓴 값과 맞춘다.
@@ -52,7 +55,14 @@
 
 1. 질문을 **앱의 임베딩 모델**로 벡터로 바꿔 Chroma에 보낸다. 컬렉션에 붙은 `embedding_function`은 검색에 쓰이지 않는다.
 2. 가까운 문서 4개를 받아 `[출처: N페이지]`를 붙여 프롬프트에 넣는다.
-3. ChatOllama가 답을 만들고, `/llm/stream`이 토큰 단위로 SSE를 보낸다. 마지막에 참고한 페이지 번호(`sources`)를 보낸다.
+3. ChatOllama가 답을 만든다. 체인 결과는 `{"context", "question", "answer"}`이고, 워커(`generate_answer`)가 답변 전체와 참고 페이지 번호(1부터, 중복 없이 오름차순)를 꺼낸다. 토큰 단위 스트리밍은 하지 않는다.
+4. 워커가 답변과 `sources`를 `chat_messages`에 저장하고, 그 사용자 토픽으로 MQTT 알림을 보낸다.
+
+### 타임아웃
+
+- 전체 제한: 워커가 RAG 호출 전체를 `LLM_TIMEOUT_SECONDS`(기본 600초)로 감싼다. 넘기면 `failed(llm_timeout)`으로 저장한다.
+- Ollama HTTP 클라이언트: 동기·비동기 모두 `LLM_TIMEOUT_SECONDS + 30`초 (`OLLAMA_TIMEOUT_SECONDS`). 워커의 제한 시간보다 먼저 끊지 않게 조금 길게 둔다.
+- Ollama·Chroma 연결 실패나 오류 응답은 `failed(llm_unavailable)`이 된다 (`classify_error`).
 
 ## 문서 넣기
 
@@ -83,7 +93,8 @@ cd init
 | 앱이 시작되지 않고 `ValueError`(tenant/database) | Chroma 서버에 접속할 수 없거나 tenant/database가 없다. `CHROMA_DB_HOST`/`PORT`와 서버 상태를 확인한다 |
 | `Collection ... does not exist` | `CHROMA_DB_DATABASE`나 `CHROMA_DB_COLLECTION_NAME`이 문서를 넣은 곳과 다르다 |
 | 답변이 늘 "찾을 수 없습니다" | 컬렉션이 비었거나 임베딩 모델이 다르다. 아래 코드로 문서 수를 확인한다 |
-| 답변이 오래 걸리거나 끊김 | Ollama 서버에 모델이 없거나 느리다. `ollama list`로 `qwen2.5`를 확인한다. 타임아웃은 동기 60초, 비동기 120초 |
+| 답변이 오래 걸리거나 끊김 | Ollama 서버에 모델이 없거나 느리다. `ollama list`로 `qwen2.5`를 확인한다. 처리 제한은 `LLM_TIMEOUT_SECONDS`(기본 600초), Ollama 클라이언트는 그보다 30초 길다 |
+| 질문이 `failed(llm_timeout)`으로 끝남 | CPU Ollama에서 첫 질문의 모델 로딩이나 긴 답변 생성이 제한 시간을 넘었다. 로그의 "채팅 처리 실패" 줄을 보고, 필요하면 `LLM_TIMEOUT_SECONDS`를 늘린다 |
 
 문서 수 확인:
 

@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>#49 채팅 화면 목업 (MQTT 비동기)</title>
+<!--
+  정적 목업. 화면 명세: docs/ui/49-mqtt-async-chat.md
+  색, 간격, 글꼴은 web/src/shared/styles/global.css 토큰(--cs-*)과
+  web/src/pages/chat/ChatPage.module.css 값을 그대로 옮겼다.
+  .m- 접두사 클래스는 ChatPage.module.css(기존 + 새로 추가할 것)에 해당한다.
+-->
+<style>
+  :root {
+    --cs-bg: #e9e9e9;
+    --cs-surface: #ffffff;
+    --cs-surface-soft: #f5f5f5;
+    --cs-line: #ececec;
+    --cs-border: #e3e3e3;
+    --cs-ink: #141414;
+    --cs-ink-soft: #3b3b3b;
+    --cs-dark: #181818;
+    --cs-accent: #6d4cf2;
+    --cs-accent-ink: #5b3be0;
+    --cs-accent-soft: #ece8fd;
+    --cs-lime: #b4e14b;
+    --cs-lime-ink: #18220a;
+    --cs-danger: #e5484d;
+    --cs-font: Inter, 'Noto Sans KR', -apple-system, 'Segoe UI', sans-serif;
+    --cs-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  body { margin: 0; background: var(--cs-bg); font-family: var(--cs-font); color: var(--cs-ink); }
+  .cs-mono { font-family: var(--cs-mono); }
+  .cs-num { font-variant-numeric: tabular-nums; }
+  .cs-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cs-muted { margin: 0; font-size: 14px; line-height: 1.5; color: var(--cs-ink-soft); }
+
+  /* ---- 앱 틀 (global.css) ---- */
+  .cs-app { box-sizing: border-box; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+  .cs-topbar { display: flex; align-items: center; gap: 12px; }
+  .cs-logo-pill { height: 60px; box-sizing: border-box; padding: 0 22px 0 16px; background: var(--cs-surface); border-radius: 999px; display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .cs-top-actions { margin-left: auto; height: 60px; box-sizing: border-box; padding: 6px 14px 6px 6px; background: var(--cs-surface); border-radius: 999px; display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .cs-avatar { width: 40px; height: 40px; border-radius: 999px; background: var(--cs-lime); color: var(--cs-lime-ink); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; }
+  .cs-body { display: flex; gap: 16px; }
+  .cs-rail { flex: 0 0 48px; display: flex; flex-direction: column; align-items: center; }
+  .cs-rail-group { background: var(--cs-surface); border-radius: 999px; padding: 4px 3px; display: flex; flex-direction: column; gap: 9px; }
+  .cs-rail-link { width: 42px; height: 42px; border-radius: 999px; color: var(--cs-ink-soft); display: flex; align-items: center; justify-content: center; }
+  .cs-rail-link.active { background: var(--cs-dark); color: #fff; }
+  .cs-main { flex: 1; min-width: 0; box-sizing: border-box; background: var(--cs-surface); border-radius: 22px; display: flex; flex-direction: column; }
+
+  /* ---- 공통 부품 (global.css) ---- */
+  .cs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 18px; border: 1px solid var(--cs-border); border-radius: 999px; background: var(--cs-surface); color: var(--cs-ink-soft); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  .cs-btn:hover { background: var(--cs-surface-soft); color: var(--cs-ink); }
+  .cs-btn.is-sm { height: 40px; padding: 0 16px; }
+  .cs-btn.is-dark { border: 0; background: var(--cs-dark); color: #fff; }
+  .cs-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .cs-notice { display: flex; gap: 12px; align-items: flex-start; border-radius: 16px; padding: 14px 16px; font-size: 14px; line-height: 1.5; background: var(--cs-surface-soft); color: var(--cs-ink-soft); }
+  .cs-notice.is-accent { background: var(--cs-accent-soft); color: #3b2a8f; }
+  .cs-notice.is-error { background: #fde9e9; color: #8f1d22; }
+  .cs-notice-icon { flex: none; margin-top: 1px; }
+  .cs-badge { align-self: flex-start; font-size: 12px; font-weight: 500; color: var(--cs-ink-soft); background: var(--cs-surface-soft); padding: 6px 12px; border-radius: 999px; white-space: nowrap; }
+  .cs-hatch { border-radius: 999px; background: repeating-linear-gradient(115deg, #dedede 0 2px, transparent 2px 8px); }
+  @keyframes cs-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+  .cs-progress { width: 160px; height: 8px; border-radius: 999px; overflow: hidden; background: repeating-linear-gradient(115deg, #dedede 0 2px, transparent 2px 7px); }
+  .cs-progress > div { width: 40%; height: 100%; border-radius: 999px; background: var(--cs-accent); animation: cs-slide 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+  .cs-progress.is-sm { width: 80px; height: 6px; }
+  @media (prefers-reduced-motion: reduce) { .cs-progress > div { animation: none; } }
+
+  /* ---- 채팅 화면 (ChatPage.module.css 기존) ---- */
+  .m-main { height: 760px; overflow: hidden; }
+  .m-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid #ececec; }
+  .m-title { margin: 0; font-size: 16px; line-height: 1.4; font-weight: 500; letter-spacing: -0.1px; }
+  .m-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 28px 24px; }
+  .m-column { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+  .m-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 26px; }
+  .m-turn { display: flex; flex-direction: column; gap: 26px; }
+  .m-empty { padding: 80px 0 0; display: flex; flex-direction: column; gap: 10px; text-align: center; }
+  .m-emptyTitle { font-size: 28px; font-weight: 500; letter-spacing: -0.6px; }
+  .m-userMessage { background: #f5f5f5; border-radius: 16px; padding: 14px 18px; display: flex; gap: 12px; font-size: 15px; line-height: 1.55; }
+  .m-userMark { color: #5b3be0; font-weight: 600; }
+  .m-assistantMessage { display: flex; gap: 14px; }
+  .m-assistantBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; font-size: 15px; line-height: 1.6; }
+  .m-assistantBody p { margin: 0; }
+  .m-botMark { width: 28px; height: 28px; flex: none; border-radius: 9px; background: #6d4cf2; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .m-preWrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .m-sources { font-size: 13px; color: #3b3b3b; }
+  .m-composerArea { padding: 12px 24px 22px; }
+  .m-composer { display: flex; align-items: center; gap: 8px; min-height: 58px; box-sizing: border-box; padding: 8px 8px 8px 22px; border: 1px solid #e3e3e3; border-radius: 999px; background: #fff; box-shadow: 0 0 0 4px rgba(20, 20, 20, 0.04); }
+  .m-composer.is-multi { border-radius: 22px; align-items: flex-end; }
+  .m-composer:focus-within { border-color: #6d4cf2; }
+  .m-composer.is-invalid { border-color: var(--cs-danger); }
+  .m-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 15px; line-height: 1.5; color: #141414; resize: none; padding: 9px 0; }
+  .m-input::placeholder { color: #6b6b6b; }
+  .m-sendButton { width: 42px; height: 42px; flex: none; border: 0; border-radius: 999px; background: #ececec; color: #8c8c8c; display: flex; align-items: center; justify-content: center; cursor: not-allowed; }
+  .m-sendReady { background: #181818; color: #fff; cursor: pointer; }
+  .m-footnote { font-size: 12px; color: #3b3b3b; text-align: center; }
+
+  /* ---- 채팅 화면 (새로 추가할 스타일, 토큰만 사용) ---- */
+  .m-badgeProcessing { background: var(--cs-accent-soft); color: var(--cs-accent-ink); }
+  .m-dateDivider { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--cs-ink-soft); }
+  .m-dateDivider::before, .m-dateDivider::after { content: ''; flex: 1; height: 1px; background: var(--cs-line); }
+  .m-questionTime { margin-left: auto; padding-left: 12px; font-size: 12px; color: var(--cs-ink-soft); white-space: nowrap; align-self: flex-start; padding-top: 2px; }
+  .m-pendingCard { display: flex; gap: 14px; }
+  .m-pendingBody { display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; }
+  .m-pendingRow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .m-small { font-size: 12px; color: var(--cs-ink-soft); }
+  .m-linkBtn { border: 0; background: transparent; padding: 0 4px; min-height: 40px; font: inherit; font-size: 13px; font-weight: 500; color: var(--cs-accent-ink); text-decoration: underline; cursor: pointer; }
+  .m-failRow { display: flex; align-items: center; gap: 12px; }
+  .m-failRow .cs-notice { flex: 1; }
+  .m-counter { font-size: 12px; color: var(--cs-ink-soft); padding-bottom: 12px; }
+  .m-counterOver { color: #8f1d22; font-weight: 600; }
+  .m-footnoteOver { color: #8f1d22; }
+  .m-newAnswer { position: sticky; bottom: 4px; align-self: center; box-shadow: 0 24px 60px -18px rgba(20, 20, 20, 0.22), 0 4px 14px -6px rgba(20, 20, 20, 0.08); }
+  .m-statusDot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; margin-right: 6px; vertical-align: 1px; background: var(--cs-ink-soft); }
+  .m-statusDot.is-off { background: var(--cs-danger); }
+  .m-historyTop { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .m-skeleton { display: flex; flex-direction: column; gap: 26px; }
+  .m-skelQ { height: 50px; border-radius: 16px; background: var(--cs-surface-soft); }
+  .m-skelA { display: flex; gap: 14px; }
+  .m-skelLines { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+  .m-skelLines .cs-hatch { height: 12px; }
+
+  /* ---- 목업 페이지 배치 ---- */
+  .doc { max-width: 1400px; margin: 0 auto; padding: 32px 24px 80px; }
+  .doc h1 { font-size: 24px; font-weight: 600; margin: 0 0 6px; }
+  .doc > p { margin: 0 0 24px; color: var(--cs-ink-soft); font-size: 14px; }
+  .doc h2 { font-size: 16px; font-weight: 600; margin: 40px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); gap: 24px; }
+  .frame { display: flex; flex-direction: column; gap: 8px; }
+  .frame-label { font-size: 13px; font-weight: 600; }
+  .frame-label span { font-weight: 400; color: var(--cs-ink-soft); }
+  .frame .cs-main { height: 520px; overflow: hidden; }
+  .mobile { width: 360px; }
+  .mobile .cs-main { height: 680px; border-radius: 18px; }
+  .mobile .m-header { padding: 12px 16px; }
+  .mobile .m-scroll { padding: 20px 16px; }
+  .mobile .m-composerArea { padding: 8px 12px 16px; }
+  .mobile .m-userMessage { flex-wrap: wrap; }
+  .mobile .m-questionTime { flex-basis: 100%; margin-left: 24px; padding-left: 0; }
+  .mobile .m-failRow { flex-direction: column; align-items: stretch; }
+  .mobile .m-failRow .cs-btn { align-self: flex-start; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-bot" viewBox="0 0 24 24"><path d="M6 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></g></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></g></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></g></symbol>
+    <symbol id="i-stocks" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></g></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></g></symbol>
+  </defs>
+</svg>
+
+<div class="doc">
+  <h1>#49 채팅 화면 목업</h1>
+  <p>명세: docs/ui/49-mqtt-async-chat.md · 각 상자의 번호는 명세 4장의 절 번호다. 답변 본문 예시는 실제 문서 내용이 아닌 자리 채움 글이다.</p>
+
+  <!-- ================= A. 기본 화면 ================= -->
+  <h2>A. 기본: 히스토리 + 완료 + 실패 + 답변 작성 중 (4.4, 4.5, 4.6, 4.7)</h2>
+  <div class="cs-app" style="background:var(--cs-bg);border-radius:16px">
+    <div class="cs-topbar">
+      <div class="cs-logo-pill">coopsense</div>
+      <div class="cs-top-actions"><span class="cs-avatar">김</span>사용자</div>
+    </div>
+    <div class="cs-body">
+      <aside class="cs-rail" aria-label="사이드 레일">
+        <nav class="cs-rail-group" aria-label="주 메뉴">
+          <span class="cs-rail-link"><svg width="18" height="18"><use href="#i-dash"/></svg></span>
+          <span class="cs-rail-link"><svg width="18" height="18"><use href="#i-stocks"/></svg></span>
+          <span class="cs-rail-link active"><svg width="18" height="18"><use href="#i-chat"/></svg></span>
+          <span class="cs-rail-link"><svg width="18" height="18"><use href="#i-settings"/></svg></span>
+        </nav>
+      </aside>
+
+      <main class="cs-main m-main">
+        <header class="m-header">
+          <h1 class="m-title">대화</h1>
+          <!-- 연결 정상: 배지 없음. "새 대화" 버튼 없음 -->
+        </header>
+
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <div class="m-historyTop">
+              <button type="button" class="cs-btn is-sm">이전 기록 더 보기</button>
+            </div>
+
+            <ol class="m-list">
+              <li class="m-dateDivider">어제</li>
+              <li class="m-turn">
+                <div class="m-userMessage">
+                  <span aria-hidden="true" class="cs-mono m-userMark">&gt;</span>
+                  <span class="cs-sr-only">내 질문</span>
+                  <span class="m-preWrap">연차 신청은 어떻게 하나요?</span>
+                  <time class="m-questionTime" datetime="2026-12-20T01:02:00Z">오전 10:02</time>
+                </div>
+                <div class="m-assistantMessage">
+                  <span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                  <div class="m-assistantBody">
+                    <span class="cs-sr-only">답변</span>
+                    <p class="m-preWrap">(자리 채움) 문서에 따르면 신청 절차는 다음과 같습니다.
+1. 사용 예정일 전에 신청서를 작성합니다.
+2. 소속 부서장의 승인을 받습니다.
+3. 승인 결과는 담당 부서에서 확인할 수 있습니다.</p>
+                    <p class="m-sources">참고한 문서: 3쪽, 7쪽</p>
+                  </div>
+                </div>
+              </li>
+
+              <li class="m-dateDivider">오늘</li>
+              <li class="m-turn">
+                <div class="m-userMessage">
+                  <span aria-hidden="true" class="cs-mono m-userMark">&gt;</span>
+                  <span class="cs-sr-only">내 질문</span>
+                  <span class="m-preWrap">출장비 정산 기한이 언제까지인가요?</span>
+                  <time class="m-questionTime" datetime="2026-12-21T00:41:00Z">오전 9:41</time>
+                </div>
+                <div class="m-assistantMessage">
+                  <span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                  <div class="m-assistantBody">
+                    <div class="m-failRow">
+                      <div class="cs-notice is-error">답변을 만드는 데 시간이 너무 오래 걸려 중단했습니다. 다시 질문해 주세요.</div>
+                      <button type="button" class="cs-btn is-sm" disabled>다시 질문</button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+
+              <li class="m-turn">
+                <div class="m-userMessage">
+                  <span aria-hidden="true" class="cs-mono m-userMark">&gt;</span>
+                  <span class="cs-sr-only">내 질문</span>
+                  <span class="m-preWrap">출장비 정산 기한이 언제까지인가요? 해외 출장도 같은지 알려 주세요.</span>
+                  <time class="m-questionTime" datetime="2026-12-21T01:02:00Z">오전 10:02</time>
+                </div>
+                <div class="m-pendingCard">
+                  <span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                  <div class="m-pendingBody">
+                    <div class="m-pendingRow">
+                      <span class="cs-badge m-badgeProcessing">답변 작성 중</span>
+                      <div aria-hidden="true" class="cs-progress"><div></div></div>
+                      <span class="m-small cs-num">2분 10초째</span>
+                    </div>
+                    <p class="cs-muted">답변이 완성되면 한 번에 표시됩니다. 최대 10분까지 걸릴 수 있습니다.</p>
+                    <p class="m-small">다른 화면으로 가도 답변은 기록에 저장됩니다.</p>
+                  </div>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        <div class="m-composerArea">
+          <div class="m-column" style="gap:10px">
+            <form class="m-composer" onsubmit="return false">
+              <label class="cs-sr-only" for="q-a">질문</label>
+              <textarea id="q-a" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요" aria-describedby="fn-a">해외 출장 숙박비 한도도 알려 주세요</textarea>
+              <button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button>
+            </form>
+            <div id="fn-a" class="m-footnote">앞 질문의 답변이 끝나면 보낼 수 있습니다.</div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ================= B. 상태별 ================= -->
+  <h2>B. 진입과 빈 상태 (4.1, 4.2, 4.3)</h2>
+  <div class="grid">
+    <div class="frame">
+      <div class="frame-label">4.1 첫 로딩 <span>· 보내기 비활성</span></div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column m-skeleton" role="status">
+            <span class="cs-sr-only">대화 기록을 불러오는 중입니다</span>
+            <div class="m-skelQ"></div>
+            <div class="m-skelA"><span class="m-botMark" style="opacity:.35"></span><div class="m-skelLines"><div class="cs-hatch" style="width:90%"></div><div class="cs-hatch" style="width:60%"></div></div></div>
+            <div class="m-skelQ" style="width:70%"></div>
+            <div class="m-skelA"><span class="m-botMark" style="opacity:.35"></span><div class="m-skelLines"><div class="cs-hatch" style="width:80%"></div><div class="cs-hatch" style="width:45%"></div></div></div>
+          </div>
+        </section>
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <form class="m-composer"><label class="cs-sr-only" for="q-b1">질문</label><textarea id="q-b1" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요"></textarea><button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.2 첫 로딩 실패</div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column" style="padding-top:60px;align-items:center">
+            <div class="cs-notice is-error" role="alert" style="align-items:center">
+              <span>대화 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</span>
+              <button type="button" class="cs-btn is-sm">다시 시도</button>
+            </div>
+          </div>
+        </section>
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <form class="m-composer"><label class="cs-sr-only" for="q-b2">질문</label><textarea id="q-b2" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요"></textarea><button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.3 빈 대화 <span>· 추천 칩 없음</span></div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <div class="m-empty">
+              <div class="m-emptyTitle">무엇을 도와드릴까요?</div>
+              <div class="cs-muted" style="font-size:15px">사내 문서에서 찾아 답해 드립니다. 답변에는 몇 분 걸릴 수 있고,<br />다른 화면에 다녀와도 기록에 남습니다.</div>
+              <div class="m-small">대화 기록은 최근 90일 동안 보관됩니다.</div>
+            </div>
+          </div>
+        </section>
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <form class="m-composer"><label class="cs-sr-only" for="q-b3">질문</label><textarea id="q-b3" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요">연차는 몇 일까지 이월되나요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton m-sendReady"><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+  </div>
+
+  <h2>C. 이전 기록과 새 답변 (4.4, 4.6)</h2>
+  <div class="grid">
+    <div class="frame">
+      <div class="frame-label">4.4 이전 기록: 불러오는 중 / 실패 / 처음</div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <div class="m-historyTop" role="status">
+              <div aria-hidden="true" class="cs-progress is-sm"><div></div></div>
+              <span class="m-small">이전 기록을 불러오는 중…</span>
+            </div>
+            <div class="m-historyTop">
+              <span class="m-small">이전 기록을 불러오지 못했습니다.</span>
+              <button type="button" class="cs-btn is-sm">다시 시도</button>
+            </div>
+            <div class="m-historyTop"><span class="m-small">최근 90일 기록의 처음입니다.</span></div>
+            <ol class="m-list">
+              <li class="m-dateDivider">2026년 9월 24일</li>
+              <li class="m-turn">
+                <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">복지 포인트 사용처를 알려 주세요.</span><time class="m-questionTime">오후 3:15</time></div>
+              </li>
+            </ol>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.6 위를 보는 중에 답변 도착 <span>· 새 답변 버튼</span></div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <ol class="m-list">
+              <li class="m-turn">
+                <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">연차 신청은 어떻게 하나요?</span><time class="m-questionTime">오전 10:02</time></div>
+                <div class="m-assistantMessage"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                  <div class="m-assistantBody"><p class="m-preWrap">(자리 채움) 이전에 받은 답변입니다. 사용자가 이 부분을 읽고 있는 동안 아래에서 새 답변이 도착했습니다.</p><p class="m-sources">참고한 문서: 3쪽</p></div></div>
+              </li>
+              <li class="m-turn">
+                <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">출장비 정산 기한이 언제까지인가요?</span><time class="m-questionTime">오전 10:20</time></div>
+              </li>
+            </ol>
+            <button type="button" class="cs-btn is-sm is-dark m-newAnswer">새 답변<svg width="16" height="16"><use href="#i-down"/></svg></button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <h2>D. 대기와 연결 상태 (4.5, 4.9, 4.10)</h2>
+  <div class="grid">
+    <div class="frame">
+      <div class="frame-label">4.5 보내는 중 → 대기 중</div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1></header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <ol class="m-list">
+              <li class="m-turn">
+                <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">경조사 휴가 일수를 알려 주세요.</span><time class="m-questionTime">오전 10:30</time></div>
+                <div class="m-assistantMessage"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span><span class="cs-muted" style="padding-top:4px">보내는 중…</span></div>
+              </li>
+              <li class="m-dateDivider">↓ 202 접수 후</li>
+              <li class="m-turn">
+                <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">경조사 휴가 일수를 알려 주세요.</span><time class="m-questionTime">오전 10:30</time></div>
+                <div class="m-pendingCard"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                  <div class="m-pendingBody">
+                    <div class="m-pendingRow"><span class="cs-badge">대기 중</span><span class="m-small cs-num">접수 후 1분 20초</span></div>
+                    <p class="cs-muted">앞선 질문을 처리한 뒤 답변을 만듭니다. 몇 분 걸릴 수 있습니다.</p>
+                    <p class="m-small">다른 화면으로 가도 답변은 기록에 저장됩니다.</p>
+                  </div></div>
+              </li>
+            </ol>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.9 MQTT 끊김·다시 연결 중 <span>· 30초 보조 확인</span></div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1>
+          <span class="cs-badge" style="margin-left:auto;align-self:center" title="실시간 알림이 연결되지 않았습니다. 답변은 30초마다 자동으로 확인합니다."><span class="m-statusDot" aria-hidden="true"></span>실시간 알림 다시 연결 중<span class="cs-sr-only">. 답변은 30초마다 자동으로 확인합니다.</span></span>
+        </header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <ol class="m-list"><li class="m-turn">
+              <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">경조사 휴가 일수를 알려 주세요.</span><time class="m-questionTime">오전 10:30</time></div>
+              <div class="m-pendingCard"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                <div class="m-pendingBody">
+                  <div class="m-pendingRow"><span class="cs-badge m-badgeProcessing">답변 작성 중</span><div aria-hidden="true" class="cs-progress"><div></div></div><span class="m-small cs-num">4분 0초째</span></div>
+                  <p class="cs-muted">답변이 완성되면 한 번에 표시됩니다. 최대 10분까지 걸릴 수 있습니다.</p>
+                  <div class="m-pendingRow"><span class="m-small">실시간 알림이 끊겨 30초마다 답변을 확인합니다.</span><button type="button" class="m-linkBtn">지금 확인</button></div>
+                </div></div>
+            </li></ol>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.10 브로커 장애 <span>· 실시간 알림 꺼짐, 질문은 가능</span></div>
+      <main class="cs-main">
+        <header class="m-header"><h1 class="m-title">대화</h1>
+          <span class="cs-badge" style="margin-left:auto;align-self:center" title="실시간 알림이 연결되지 않았습니다. 답변은 30초마다 자동으로 확인합니다."><span class="m-statusDot is-off" aria-hidden="true"></span>실시간 알림 꺼짐<span class="cs-sr-only">. 답변은 30초마다 자동으로 확인합니다.</span></span>
+        </header>
+        <section class="m-scroll" aria-label="대화 기록">
+          <div class="m-column">
+            <ol class="m-list"><li class="m-turn">
+              <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">경조사 휴가 일수를 알려 주세요.</span><time class="m-questionTime">오전 10:30</time></div>
+              <div class="m-assistantMessage"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                <div class="m-assistantBody"><p class="m-preWrap">(자리 채움) 재조회로 받은 답변입니다. 실시간 알림 없이도 30초 안에 나타납니다.</p><p class="m-sources">참고한 문서: 12쪽</p></div></div>
+            </li></ol>
+          </div>
+        </section>
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <form class="m-composer"><label class="cs-sr-only" for="q-d3">질문</label><textarea id="q-d3" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요">배우자 출산 휴가는요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton m-sendReady"><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+  </div>
+
+  <h2>E. 입력 영역 안내 (4.11 ~ 4.15)</h2>
+  <div class="grid">
+    <div class="frame">
+      <div class="frame-label">4.11 409 이미 처리 중</div>
+      <main class="cs-main" style="height:auto">
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <div class="cs-notice is-accent" role="status"><svg class="cs-notice-icon" width="18" height="18"><use href="#i-info"/></svg><span>아직 답변을 기다리는 질문이 있습니다. 답변이 끝나면 다시 보내 주세요.</span></div>
+          <form class="m-composer"><label class="cs-sr-only" for="q-e1">질문</label><textarea id="q-e1" class="m-input" rows="1">배우자 출산 휴가는요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">앞 질문의 답변이 끝나면 보낼 수 있습니다.</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.12 503 대기열 가득</div>
+      <main class="cs-main" style="height:auto">
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <div class="cs-notice is-error" role="alert"><svg class="cs-notice-icon" width="18" height="18"><use href="#i-info"/></svg><span>지금은 질문이 많아 받을 수 없습니다. 잠시 후 다시 시도해 주세요.</span></div>
+          <form class="m-composer"><label class="cs-sr-only" for="q-e2">질문</label><textarea id="q-e2" class="m-input" rows="1">배우자 출산 휴가는요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton m-sendReady"><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.13 2,000자 초과 <span>· 여러 줄 입력</span></div>
+      <main class="cs-main" style="height:auto">
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <form class="m-composer is-multi is-invalid"><label class="cs-sr-only" for="q-e3">질문</label>
+            <textarea id="q-e3" class="m-input" rows="4" aria-invalid="true" aria-describedby="cnt-e3 fn-e3">아래 규정 원문을 붙여 넣었습니다. 이 중 출장비 정산과 관련된 조항만 요약해 주세요.
+제1조(목적) 이 규정은 ...
+제2조(적용 범위) ...
+(이하 생략, 총 2,134자)</textarea>
+            <span id="cnt-e3" class="m-counter m-counterOver cs-num">2,134/2,000</span>
+            <button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button>
+          </form>
+          <div id="fn-e3" class="m-footnote m-footnoteOver" aria-live="polite">질문은 2,000자까지 보낼 수 있습니다. 134자를 줄여 주세요.</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.14 보내기 네트워크 오류 <span>· 글 복원</span></div>
+      <main class="cs-main" style="height:auto">
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <div class="cs-notice is-error" role="alert"><svg class="cs-notice-icon" width="18" height="18"><use href="#i-info"/></svg><span>질문을 보내지 못했습니다. 연결을 확인하고 다시 시도해 주세요.</span></div>
+          <form class="m-composer"><label class="cs-sr-only" for="q-e4">질문</label><textarea id="q-e4" class="m-input" rows="1">배우자 출산 휴가는요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton m-sendReady"><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+
+    <div class="frame">
+      <div class="frame-label">4.15 세션 만료(401)</div>
+      <main class="cs-main" style="height:auto">
+        <div class="m-composerArea"><div class="m-column" style="gap:10px">
+          <div class="cs-notice is-error" role="alert" style="align-items:center"><svg class="cs-notice-icon" width="18" height="18"><use href="#i-info"/></svg><span style="flex:1">로그인이 만료되었습니다. 다시 로그인해 주세요.</span><a class="cs-btn is-sm is-dark" href="#login" style="text-decoration:none">다시 로그인</a></div>
+          <form class="m-composer"><label class="cs-sr-only" for="q-e5">질문</label><textarea id="q-e5" class="m-input" rows="1">배우자 출산 휴가는요?</textarea><button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+          <div class="m-footnote">Enter로 보내기 · Shift+Enter로 줄바꿈</div>
+        </div></div>
+      </main>
+    </div>
+  </div>
+
+  <h2>F. 좁은 화면 360px (6장)</h2>
+  <div class="mobile">
+    <main class="cs-main">
+      <header class="m-header"><h1 class="m-title">대화</h1>
+        <span class="cs-badge" style="margin-left:auto;align-self:center"><span class="m-statusDot" aria-hidden="true"></span>알림 연결 중</span>
+      </header>
+      <section class="m-scroll" aria-label="대화 기록">
+        <div class="m-column">
+          <ol class="m-list">
+            <li class="m-dateDivider">오늘</li>
+            <li class="m-turn">
+              <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">출장비 정산 기한이 언제까지인가요?</span><time class="m-questionTime">오전 9:41</time></div>
+              <div class="m-assistantMessage"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                <div class="m-assistantBody"><div class="m-failRow"><div class="cs-notice is-error">서버가 다시 시작되어 답변을 만들지 못했습니다. 다시 질문해 주세요.</div><button type="button" class="cs-btn is-sm">다시 질문</button></div></div></div>
+            </li>
+            <li class="m-turn">
+              <div class="m-userMessage"><span aria-hidden="true" class="cs-mono m-userMark">&gt;</span><span class="m-preWrap">해외 출장도 같은가요?</span><time class="m-questionTime">오전 10:02</time></div>
+              <div class="m-pendingCard"><span aria-hidden="true" class="m-botMark"><svg width="12" height="12"><use href="#i-bot"/></svg></span>
+                <div class="m-pendingBody">
+                  <div class="m-pendingRow"><span class="cs-badge">대기 중</span><span class="m-small cs-num">1분 미만</span></div>
+                  <p class="cs-muted">앞선 질문을 처리한 뒤 답변을 만듭니다. 몇 분 걸릴 수 있습니다.</p>
+                </div></div>
+            </li>
+          </ol>
+        </div>
+      </section>
+      <div class="m-composerArea"><div class="m-column" style="gap:10px">
+        <form class="m-composer"><label class="cs-sr-only" for="q-f">질문</label><textarea id="q-f" class="m-input" rows="1" placeholder="사내 문서에 대해 물어보세요"></textarea><button type="submit" aria-label="보내기" class="m-sendButton" disabled><svg width="18" height="18"><use href="#i-send"/></svg></button></form>
+        <div class="m-footnote">앞 질문의 답변이 끝나면 보낼 수 있습니다.</div>
+      </div></div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

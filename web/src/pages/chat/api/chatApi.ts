@@ -1,66 +1,30 @@
-import { fetchWithRefresh, HttpError } from '../../../shared/api/httpClient.ts'
+import { httpClient, toQuery } from '../../../shared/api/httpClient.ts'
+import type { ChatMessage, ChatMessagePage, MqttCredentials } from '../types.ts'
 
-// 답변 스트리밍 API (docs/openapi.yml의 POST /llm/stream, SSE)
-// 이벤트는 `data: {...}` 줄과 빈 줄로 구분되고, 마지막에 `data: [DONE]`이 온다.
+// 채팅 API (docs/openapi.yml의 tag chat)
 
-export type ChatEvent = { type: 'token'; content: string } | { type: 'sources'; pages: number[] } | { type: 'done' }
+export const HISTORY_PAGE_SIZE = 20
 
-// 받은 텍스트에서 완성된 이벤트를 꺼내고, 아직 덜 온 나머지를 돌려준다.
-export function parseSse(buffer: string): { events: ChatEvent[]; rest: string } {
-  const blocks = buffer.replace(/\r\n/g, '\n').split('\n\n')
-  const rest = blocks.pop() ?? ''
-  const events: ChatEvent[] = []
-  for (const block of blocks) {
-    const data = block
-      .split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n')
-    if (!data) continue
-    if (data === '[DONE]') {
-      events.push({ type: 'done' })
-      continue
-    }
-    try {
-      const event = JSON.parse(data) as ChatEvent
-      if (event.type === 'token' || event.type === 'sources') events.push(event)
-    } catch {
-      // 형식이 맞지 않는 줄은 건너뛴다.
-    }
-  }
-  return { events, rest }
+export const chatKeys = {
+  messages: ['chat', 'messages'] as const,
+  // MQTT 접속 정보(탭 메모리 전용, useChatRealtime 참고). 서버 조회 결과를 캐시하는 키가 아니다.
+  mqttCredentials: ['chat', 'mqtt-credentials'] as const,
 }
 
-// 질문을 보내고 이벤트가 올 때마다 onEvent를 부른다. [DONE]을 받으면 true를 돌려준다.
-export async function streamAnswer(question: string, onEvent: (event: ChatEvent) => void, signal?: AbortSignal): Promise<boolean> {
-  const response = await fetchWithRefresh('/llm/stream', {
-    method: 'POST',
-    body: JSON.stringify({ question }),
-    headers: { Accept: 'text/event-stream' },
-    signal,
-  })
-  if (!response.ok || !response.body) {
-    const body = await response.json().catch(() => null)
-    throw new HttpError(response.status, body)
-  }
+export const chatApi = {
+  // 내 대화 히스토리. 최신순으로 오고, before를 주면 그 id보다 오래된 것만 온다.
+  list: (params: { before?: string | null; limit?: number } = {}) =>
+    httpClient<ChatMessagePage>(`/chat/messages${toQuery({ before: params.before ?? undefined, limit: params.limit ?? HISTORY_PAGE_SIZE })}`),
 
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
-  let done = false
-  for (;;) {
-    const chunk = await reader.read()
-    if (chunk.done) break
-    const parsed = parseSse(buffer + chunk.value)
-    buffer = parsed.rest
-    for (const event of parsed.events) {
-      if (event.type === 'done') done = true
-      else onEvent(event)
-    }
-  }
-  // 마지막 이벤트 뒤에 빈 줄이 없이 끝난 경우
-  for (const event of parseSse(buffer + '\n\n').events) {
-    if (event.type === 'done') done = true
-    else onEvent(event)
-  }
-  return done
+  // 질문 접수. 202로 status=queued 메시지를 돌려준다. 401/409/422/503은 HttpError로 던진다.
+  create: (question: string) => httpClient<ChatMessage>('/chat/messages', { method: 'POST', body: JSON.stringify({ question }) }),
+
+  // MQTT 접속 정보 발급 (호출마다 새 계정). 401/503은 HttpError로 던진다.
+  issueMqttCredentials: () => httpClient<MqttCredentials>('/chat/mqtt-credentials', { method: 'POST' }),
+}
+
+// 접속 정보의 url이 null일 때 쓰는 주소. 운영 HTTPS에서는 wss://<host>/mqtt, 개발(http)은 ws://<host>/mqtt.
+export function defaultMqttUrl(location: Pick<Location, 'protocol' | 'host'> = window.location): string {
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${scheme}//${location.host}/mqtt`
 }
