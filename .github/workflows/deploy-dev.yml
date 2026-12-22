@@ -18,7 +18,7 @@ jobs:
   deploy:
     # 개발계 서버에 설치한 self-hosted runner (실행 계정은 docker 그룹이어야 한다)
     runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       # git에 없는 설정과 데이터를 두는 서버 폴더. 저장소 변수(Variables)로 바꿀 수 있다.
       # checkout이 작업 폴더의 gitignore 파일까지 지우므로 작업 폴더 밖에 둔다.
