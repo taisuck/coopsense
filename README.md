@@ -9,10 +9,11 @@
 - **AI 채팅:** 사내 문서를 검색해 그 내용으로 답하고, 참고한 페이지를 함께 보여줍니다. 답변이 완성되면 화면에 바로 알립니다.
 - **관심 종목:** 코스피·코스닥 종목을 관심 목록에 추가하고 관리합니다.
 - **시세 수집:** 장 중에 관심 종목의 현재가를 주기적으로 모아 시계열 DB에 기록합니다.
+- **주식 차트:** 수집한 시세로 관심 종목의 현재가를 보여주고, 최대 4개 종목의 수익률을 겹쳐 비교합니다.
 - **로그인과 API 키:** Google 계정으로 로그인하고, 외부 프로그램용 API 키를 발급합니다.
 - **관리자 화면:** 사용자와 API 키를 관리합니다.
 
-아직 완성되지 않은 부분도 있습니다. web의 주식 차트와 manage의 역할·권한, 소셜 인증 설정 화면은 예시 데이터이고, web의 프로필·비밀번호 저장은 준비 중입니다.
+아직 완성되지 않은 부분도 있습니다. manage의 역할·권한, 소셜 인증 설정 화면은 예시 데이터이고, web의 프로필·비밀번호 저장은 준비 중입니다.
 
 ## 시스템 구성
 
@@ -39,13 +40,14 @@ flowchart LR
     api --> mongo
     api -->|"문서 검색, 답변 생성"| rag
     api -->|결과 알림| mosquitto
+    api -->|시세 읽기| vm
     mosquitto -.->|실시간 알림| browser
     agent -->|관심 종목 조회| api
     agent -->|시세 조회| kis
     agent -->|시세 기록| vm
 ```
 
-채팅, 시세 수집, 배포의 상세 흐름은 [시스템 구성도](docs/architecture.md)에 있습니다.
+채팅, 시세 수집과 조회, 배포의 상세 흐름은 [시스템 구성도](docs/architecture.md)에 있습니다.
 
 ## 폴더 구조
 
@@ -65,7 +67,7 @@ flowchart LR
 ### 준비
 
 - Python 3.14, Node.js 22, Go 1.24 (시세 수집기를 실행할 때만)
-- 접속할 수 있는 MongoDB, Chroma, Ollama(`qwen2.5` 모델). 채팅 실시간 알림까지 쓰려면 Mosquitto도 필요합니다.
+- 접속할 수 있는 MongoDB, Chroma, Ollama(`qwen2.5` 모델). 채팅 실시간 알림까지 쓰려면 Mosquitto, 주식 시세까지 보려면 VictoriaMetrics도 필요합니다.
 - Google OAuth 클라이언트
 
 Chroma에 접속하지 못하면 백엔드가 시작되지 않습니다. 준비 방법은 [docs/rag.md](docs/rag.md)를 보세요.
@@ -142,4 +144,5 @@ docker compose -p coopsense up -d --build
 - [데이터베이스](docs/database.md)
 - [RAG 구성](docs/rag.md)
 - [채팅 알림과 Mosquitto 운영](docs/mqtt.md)
+- [시세 조회 설계](docs/stock-prices.md)
 - [개발계 배포](docs/deploy.md)

@@ -24,7 +24,7 @@ app/
 ├── main.py              # 앱 생성, lifespan, 라우터 등록, 예외 핸들러
 ├── core/                # config, database, 공통 유틸
 └── routers/             # OpenAPI 항목별 폴더
-    └── {항목}/          # 예: auth, users, admin_users, chat
+    └── {항목}/          # 예: auth, users, admin_users, chat, stock_prices
         ├── router.py        # (필수) HTTP 입출력만 담당
         ├── schemas.py       # Pydantic 요청/응답
         ├── service.py       # 비즈니스 로직
@@ -68,6 +68,10 @@ app/
   - 브라우저 접속: `MQTT_PUBLIC_URL`(브라우저가 접속할 WebSocket 주소, 비우면 웹이 현재 출처로 `wss://<host>/mqtt`를 만든다), `MQTT_TOPIC_PREFIX`(토픽 앞부분, 기본 `coopsense`)
   - 브라우저용 계정 관리: `MQTT_ADMIN_TIMEOUT_SECONDS`(관리 명령 응답 대기, 넘으면 접속 정보 발급 503), `MQTT_CLIENT_TTL_HOURS`(계정 수명), `MQTT_CLIENTS_PER_USER`(사용자당 계정 수 상한)
   - 앱 시작 때 브로커에 접속하지 못해도 앱은 뜬다 (Chroma와 다름). 백그라운드에서 다시 접속하며, 그동안 결과 알림 발송과 접속 정보 발급(`POST /chat/mqtt-credentials`, 503)만 실패한다. 질문 접수·처리·히스토리는 동작한다.
+- 시세 조회(`app/routers/stock_prices/`)는 stock-agent가 VictoriaMetrics에 쌓은 시세를 읽는다. 자세한 내용은 @docs/stock-prices.md
+  - 접속: `VM_URL`(기본 주소만, 기본값 `http://localhost:8428`. 계정을 넣으면 앱이 뜨지 않는다), `VM_USERNAME`/`VM_PASSWORD`(HTTP Basic 계정, `VM_USERNAME`을 비우면 인증 없이 호출), `VM_TIMEOUT_SECONDS`(요청 하나가 VM을 기다리는 전체 시간, 기본 5초, 넘으면 503)
+  - 장 시각: `STOCK_MARKET_OPEN`, `STOCK_MARKET_CLOSE`(KST, 기본 09:00~15:30). stock-agent의 `market.open`/`close`와 같아야 하고, 차이가 500분을 넘으면 앱이 뜨지 않는다.
+  - 앱 시작 때 VM에 접속하지 않는다. VM에 접속하지 못하면 시세 API만 503이다.
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
@@ -83,6 +87,7 @@ app/
 - DB 스키마와 인덱스: @docs/database.md
 - RAG(원격 Chroma, Ollama) 구성: @docs/rag.md
 - 채팅 MQTT 알림과 Mosquitto 운영: @docs/mqtt.md
+- 시세 조회(VictoriaMetrics) 설계: @docs/stock-prices.md
 - 개발계 배포와 API 베이스 이미지: @docs/deploy.md
 - API 설계 규칙(비동기 접수, 커서 페이징, 오류 코드): @docs/api.md
 - 기획서와 화면 명세: `docs/prd/`, `docs/ui/` (예: `49-mqtt-async-chat.md`)

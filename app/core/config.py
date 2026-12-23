@@ -1,5 +1,15 @@
+from datetime import datetime, time, timedelta
+
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class VmUrlError(Exception):
+    """VM_URL에 계정이 들어 있음
+
+    ValueError로 만들면 pydantic이 ValidationError로 바꾸면서 입력값(비밀번호)을
+    메시지에 넣는다. ValueError가 아닌 예외는 그대로 올라가므로 값이 드러나지 않는다.
+    """
 
 
 class Settings(BaseSettings):
@@ -85,6 +95,29 @@ class Settings(BaseSettings):
     # 사용자 한 명이 동시에 가질 수 있는 브라우저용 계정 수 (넘으면 오래된 것부터 지운다)
     mqtt_clients_per_user: int = Field(default=10, ge=1)
 
+    # VictoriaMetrics 조회 (#65). 기본 주소만 적는다 (/api/v1/... 은 붙이지 않는다).
+    vm_url: str = "http://localhost:8428"
+    # HTTP Basic 계정. 비우면 인증 없이 호출한다. 주소 안에 계정을 넣지 않는다.
+    vm_username: str = ""
+    vm_password: str = ""
+    # 시세 API 요청 하나가 VM을 기다리는 전체 시간(초). 넘으면 503
+    vm_timeout_seconds: float = Field(default=5, gt=0)
+    # 장 시작·종료 시각 (KST, HH:MM). stock-agent의 market.open/close와 같아야 한다.
+    stock_market_open: time = time(9, 0)
+    stock_market_close: time = time(15, 30)
+
+    @field_validator("vm_url")
+    @classmethod
+    def check_vm_url(cls, value: str) -> str:
+        """계정이 든 주소를 거절하고 끝의 /를 뗀다."""
+        # 스킴을 빠뜨린 주소(user:pw@host)도 걸리도록 @가 있는지만 본다.
+        if "@" in value:
+            raise VmUrlError(
+                "VM_URL에 계정을 넣을 수 없습니다. "
+                "VM_USERNAME과 VM_PASSWORD에 따로 적으세요."
+            )
+        return value.rstrip("/")
+
     @field_validator("mqtt_public_url", mode="before")
     @classmethod
     def empty_url_is_none(cls, value: object) -> object:
@@ -96,6 +129,22 @@ class Settings(BaseSettings):
         if self.default_frontend not in self.frontend_urls:
             raise ValueError(
                 "default_frontend는 frontend_urls에 있는 이름이어야 합니다."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def check_market_hours(self) -> "Settings":
+        """1분 간격 시세가 500지점을 넘지 않도록 장 시간을 제한한다."""
+        opening, closing = self.stock_market_open, self.stock_market_close
+        if opening.tzinfo or closing.tzinfo:
+            raise ValueError("장 시각은 시간대 없이 KST로 적어야 합니다.")
+        length = datetime.combine(datetime.min, closing) - datetime.combine(
+            datetime.min, opening
+        )
+        if not timedelta(0) < length <= timedelta(minutes=500):
+            raise ValueError(
+                "stock_market_close는 stock_market_open보다 늦고 "
+                "차이가 500분 이하여야 합니다."
             )
         return self
 

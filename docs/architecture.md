@@ -40,6 +40,7 @@ flowchart TB
     api -->|문서 검색| chroma
     api -->|답변 생성| ollama
     api -->|로그인| google
+    api -->|시세 읽기| vm
 
     agent -->|"관심 종목 조회 (API 키)"| api
     agent -->|시세 조회| kis
@@ -55,10 +56,11 @@ flowchart TB
 | MongoDB | 사용자, 관심 종목, API 키, 채팅 기록 | [database.md](database.md) |
 | Mosquitto | 채팅 결과를 브라우저에 알린다 | [mqtt.md](mqtt.md) |
 | Chroma, Ollama | 문서 검색과 답변 생성 | [rag.md](rag.md) |
-| VictoriaMetrics | 주식 시세 기록 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
+| VictoriaMetrics | 주식 시세 저장. `stock-agent`가 기록하고 `api`가 읽는다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md), [stock-prices.md](stock-prices.md) |
 
 - 브라우저가 Mosquitto에 접속하는 주소는 `MQTT_PUBLIC_URL`이다. 비워 두면 현재 사이트의 `/mqtt`로 접속하고, web nginx가 브로커로 넘긴다.
-- VictoriaMetrics에 기록한 시세를 화면에 보여주는 기능은 아직 없다. web의 주식 차트는 예시 데이터다.
+- web의 주식 화면은 `api`가 VictoriaMetrics에서 읽은 시세를 보여준다. 브라우저는 VictoriaMetrics에 직접 접속하지 않는다. 접속하지 못하면 시세 API만 503이다.
+- 시세는 수집을 시작한 뒤의 것만 있다. 수집하지 않는 종목은 "수집된 시세 없음"으로 보인다.
 
 ## 2. 채팅 흐름
 
@@ -88,7 +90,9 @@ sequenceDiagram
     Note over B,A: 미완료 질문이 있으면 30초마다 다시 조회해<br/>알림이 유실돼도 답변이 표시된다
 ```
 
-## 3. 주식 시세 수집 흐름
+## 3. 주식 시세 수집과 조회 흐름
+
+수집:
 
 ```mermaid
 sequenceDiagram
@@ -106,6 +110,25 @@ sequenceDiagram
         S->>V: 시세 기록 (kr_stock_*)
     end
 ```
+
+조회 (주식 화면):
+
+```mermaid
+sequenceDiagram
+    participant B as 브라우저
+    participant A as api
+    participant D as MongoDB
+    participant V as VictoriaMetrics
+
+    B->>A: 최근 시세, 기간별 시세 요청 (로그인 필요)
+    A->>D: 본인 관심 종목 확인
+    A->>V: 시세 조회
+    V-->>A: 수집된 시세
+    A-->>B: 가격, 공통 시각 축
+    Note over B,A: 최근 시세와 1일, 1주 차트는 60초마다 다시 조회한다
+```
+
+자세한 내용은 [stock-prices.md](stock-prices.md)를 본다.
 
 ## 4. 배포 흐름 (개발계)
 
