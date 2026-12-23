@@ -1,0 +1,42 @@
+# 개발계 배포
+
+`main`에 병합되면 `.github/workflows/deploy-dev.yml`이 개발 서버의 self-hosted runner에서 이미지를 빌드하고 다시 띄운다. Actions 화면에서 직접 실행할 수도 있다.
+
+1. `/opt/coopsense/config/`의 `app.env`, `stock-agent.yml`을 작업 폴더로 복사한다.
+2. API 베이스 이미지를 준비한다 (`scripts/build-api-base.sh`).
+3. `docker compose up -d --build`로 빌드하고 다시 띄운다.
+
+## API 이미지 구성
+
+| 이미지 | 파일 | 내용 | 다시 빌드하는 때 |
+|---|---|---|---|
+| `coopsense-api-base:<해시>` | `app/Dockerfile.base` | 파이썬 패키지, 임베딩 모델 | `requirements.txt`나 `app/Dockerfile.base`가 바뀔 때 |
+| API 이미지 | `app/Dockerfile` | 베이스 이미지 + `app/` 코드 | 배포할 때마다 |
+
+- 베이스 이미지는 레지스트리에 올리지 않고 개발 서버의 Docker에만 둔다. 태그는 위 두 파일 내용의 해시 앞 12자리다.
+- 배포 끝의 `docker image prune -f`는 태그가 없는 이미지만 지우므로 베이스 이미지는 남는다.
+- 패키지가 바뀌면 바뀐 패키지만 새로 받는다. 받은 패키지와 모델이 Docker 빌드 캐시에 남기 때문이다. `docker builder prune` 등으로 캐시를 지우면 다음 베이스 빌드에서 모두 다시 받는다.
+- 임베딩 모델을 바꾸면 `app/core/rag_chain.py`와 `app/Dockerfile.base`(두 곳)의 이름을 함께 고친다.
+- 두 파일이 그대로면 파이썬 기본 이미지의 보안 업데이트도 반영되지 않는다. 반영하려면 서버에서 `docker pull python:3.14-slim`을 실행하고, 현재 해시 태그의 베이스 이미지를 지운 뒤 다시 배포한다.
+
+## 베이스 이미지 미리 빌드하기
+
+캐시가 없는 첫 빌드는 1시간 넘게 걸릴 수 있어 워크플로 제한 시간(90분)을 넘길 위험이 있다. `requirements.txt`를 크게 바꾸거나 서버를 새로 만들었을 때는 병합하기 전에 서버에서 미리 빌드한다. runner와 같은 Docker를 쓰는 계정으로 실행한다.
+
+```bash
+git clone --depth 1 -b <작업 브랜치> https://github.com/taisuck/coopsense.git ~/coopsense-base
+cd ~/coopsense-base
+nohup bash scripts/build-api-base.sh > build.log 2>&1 &
+tail -f build.log
+```
+
+마지막 줄에 `coopsense-api-base:<해시>`가 나오면 끝난 것이다. 병합할 때 두 파일의 내용이 같으면 배포가 이 이미지를 그대로 쓴다.
+
+## 오래된 베이스 이미지 정리
+
+태그가 있는 이미지는 자동으로 지우지 않는다. 디스크가 부족하면 목록을 보고 쓰지 않는 태그를 지운다.
+
+```bash
+docker image ls coopsense-api-base
+docker image rm coopsense-api-base:<예전 해시>
+```

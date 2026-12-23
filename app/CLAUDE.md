@@ -83,6 +83,7 @@ app/
 - DB 스키마와 인덱스: @docs/database.md
 - RAG(원격 Chroma, Ollama) 구성: @docs/rag.md
 - 채팅 MQTT 알림과 Mosquitto 운영: @docs/mqtt.md
+- 개발계 배포와 API 베이스 이미지: @docs/deploy.md
 - API 설계 규칙(비동기 접수, 커서 페이징, 오류 코드): @docs/api.md
 - 기획서와 화면 명세: `docs/prd/`, `docs/ui/` (예: `49-mqtt-async-chat.md`)
 - openapi 스펙: @docs/openapi.yml, @docs/openapi-admin.yml

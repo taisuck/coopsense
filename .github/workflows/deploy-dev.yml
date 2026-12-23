@@ -38,6 +38,12 @@ jobs:
           cp "$CONFIG_DIR/app.env" app/.env
           cp "$CONFIG_DIR/stock-agent.yml" stock-agent/config.docker.yml
 
+      - name: API 베이스 이미지 준비
+        # 패키지와 임베딩 모델을 담은 이미지. 서버의 Docker에 있으면 재사용하고, 없을 때만 빌드한다.
+        run: |
+          image=$(bash scripts/build-api-base.sh)
+          echo "API_BASE_IMAGE=$image" >> "$GITHUB_ENV"
+
       - name: 빌드 후 재기동
         # --wait: healthcheck를 통과할 때까지 기다리고, 실패하면 이 작업도 실패한다.
         # down -v는 쓰지 않는다 (stock-agent 토큰 캐시 볼륨이 지워진다).
