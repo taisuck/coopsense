@@ -48,6 +48,13 @@ os.environ.update(
     MQTT_ADMIN_TIMEOUT_SECONDS="5",
     MQTT_CLIENT_TTL_HOURS="24",
     MQTT_CLIENTS_PER_USER="3",
+    # 시세. 실제 VM에는 접속하지 않는다 (test_stock_prices.py가 가짜로 바꾼다).
+    VM_URL="http://vm.invalid:8428",
+    VM_USERNAME="",
+    VM_PASSWORD="",
+    VM_TIMEOUT_SECONDS="5",
+    STOCK_MARKET_OPEN="09:00",
+    STOCK_MARKET_CLOSE="15:30",
 )
 
 # 무거운 AI 모델을 불러오지 않도록 대체한다.

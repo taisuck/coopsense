@@ -44,6 +44,8 @@ tags:
     description: 사내 문서 기반 질의응답 (사용자별 단일 대화, 비동기 처리, MQTT 결과 알림). 구현 폴더는 app/routers/chat
   - name: stocks
     description: 주식 정보
+  - name: stock-prices
+    description: 수집된 주식 시세 조회 (VictoriaMetrics). 구현 폴더는 app/routers/stock_prices, 조회 설계는 docs/stock-prices.md
   - name: watchlist
     description: 사용자별 관심 주식 관리
   - name: api-keys
@@ -308,6 +310,131 @@ paths:
                 items: { $ref: "#/components/schemas/Stock" }
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  ## 시세 관련 api (#65). stock-agent가 수집한 값만 있다. 조회 설계는 docs/stock-prices.md
+  /stock-prices/latest:
+    get:
+      tags: [stock-prices]
+      operationId: getLatestStockPrices
+      summary: 내 관심 종목의 최근 시세
+      description: |
+        로그인한 사용자의 관심 종목 전체에 대해 마지막으로 수집된 가격, 전일 대비율, 수집 시각을 돌려준다.
+        - `items`는 관심 종목을 추가한 순서다. 수집된 시세가 없는 종목도 빼지 않고 값을 null로 준다.
+        - 장 마감 후와 휴장일에는 마지막 거래일의 값이 나온다. 오류가 아니다.
+        - 관심 종목이 없으면 200과 `{"as_of": null, "delayed": false, "items": []}`이다.
+        - 로그인 쿠키만 받는다. `GET /watchlist/stocks`와 달리 비로그인이면 기본 사용자로 대신하지 않고 401이다.
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: 최근 시세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LatestStockPrices" }
+              example:
+                as_of: "2026-12-23T14:20:11.482+09:00"
+                delayed: false
+                items:
+                  - code: "005930"
+                    price: 70200
+                    change_rate: 1.23
+                    collected_at: "2026-12-23T14:20:11.482+09:00"
+                  - code: "000660"
+                    price: null
+                    change_rate: null
+                    collected_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/StockPricesUnavailable"
+
+  /stock-prices/history:
+    get:
+      tags: [stock-prices]
+      operationId: getStockPriceHistory
+      summary: 기간별 시세
+      description: |
+        관심 종목 1~4개의 가격을 모든 종목이 함께 쓰는 시각 축(`times`)으로 돌려준다.
+
+        | period | 범위 (KST 날짜, 오늘 포함) | 간격 |
+        | ------ | -------------------------- | ---- |
+        | `1d` | 요청한 종목 중 자료가 있는 가장 최근 날 하루 | 1분 |
+        | `1w` | 7일 | 10분 |
+        | `1m` | 1개월 (12/23이면 11/24부터) | 1시간 |
+        | `3m`, `1y` | 3개월, 1년 | 1일 (그날 마지막 값) |
+
+        - 밤, 주말, 휴장일처럼 요청한 종목 모두 자료가 없는 날은 `times`에 없다. 자료가 있는 날의 장 중 누락은 칸을 남기고 가격을 null로 준다.
+        - 자료가 기간보다 짧으면 있는 만큼만 준다 (`partial`). 하나도 없으면 200이고 `times`가 빈 배열이다.
+        - 종목당 최대 500지점이다.
+
+        검사 순서: 인증(401) → 형식(422) → 본인 관심 종목(404) → 시세 조회(503). 401·422·404이면 시세 서버를 호출하지 않는다.
+      security:
+        - accessCookie: []
+      parameters:
+        - name: codes
+          in: query
+          required: true
+          description: |
+            종목 코드 1~4개. `codes=005930&codes=000660`처럼 이름을 반복한다.
+            같은 코드를 두 번 보내면 하나로 본다 (개수는 합치기 전에 센다).
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 4
+            items: { $ref: "#/components/schemas/StockPriceCode" }
+          example: ["005930", "000660"]
+        - name: period
+          in: query
+          required: true
+          description: 조회 기간. 기본값은 없다 (화면의 기본 선택은 1w)
+          schema: { $ref: "#/components/schemas/StockPricePeriod" }
+      responses:
+        "200":
+          description: 기간별 시세
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StockPriceHistory" }
+              example:
+                period: 1d
+                times:
+                  - "2026-12-23T09:01:00+09:00"
+                  - "2026-12-23T09:02:00+09:00"
+                  - "2026-12-23T09:03:00+09:00"
+                  - "2026-12-23T09:03:41.120+09:00"
+                series:
+                  - code: "005930"
+                    prices: [70000, 70100, null, 70200]
+                    first_at: "2026-12-23T09:00:02.310+09:00"
+                    last_at: "2026-12-23T09:03:41.120+09:00"
+                    high: 70200
+                    low: 69900
+                    partial: false
+                  - code: "000660"
+                    prices: [null, null, null, null]
+                    first_at: null
+                    last_at: null
+                    high: null
+                    low: null
+                    partial: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: 본인 관심 종목이 아닌 코드가 하나라도 있음. 어느 코드인지, 존재하는 종목인지는 알리지 않는다
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { detail: 관심 주식에 등록되지 않은 종목입니다. }
+        "422":
+          description: |
+            요청 형식 오류. `codes`가 없거나 5개 이상, 코드 형식이 틀림, `period`가 없거나 지원하지 않는 값.
+            본문은 FastAPI 기본 검증 오류 형식이며 클라이언트는 상태 코드로만 판단한다.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationErrorBody" }
+        "503":
+          $ref: "#/components/responses/StockPricesUnavailable"
 
   /watchlist/stocks:
     get:
@@ -746,6 +873,109 @@ components:
           type: string
           description: 주식 코드 (unique)
 
+    # ---- stock-prices (#65) ----
+    # 모든 키는 항상 있고 값이 없으면 null이다. 시각은 KST(+09:00) ISO 8601이며 소수 초가 있을 수 있다.
+    StockPriceCode:
+      type: string
+      description: 종목 코드 (단축코드). 숫자와 영문 대문자 6~9자. 소문자는 받지 않는다
+      pattern: "^[0-9A-Z]{6,9}$"
+      examples: ["005930"]
+
+    StockPricePeriod:
+      type: string
+      enum: [1d, 1w, 1m, 3m, 1y]
+
+    LatestStockPrices:
+      type: object
+      required: [as_of, delayed, items]
+      properties:
+        as_of:
+          type: [string, "null"]
+          format: date-time
+          description: "`items`의 `collected_at` 중 가장 늦은 시각. 시세가 하나도 없으면 null"
+        delayed:
+          type: boolean
+          description: |
+            수집 지연 여부. 장 중(시작 5분 뒤~종료 전)이고, 오늘 수집된 값이 있으며,
+            수집 중인 전체 종목(내 종목만이 아님)의 마지막 수집이 5분보다 오래되면 true.
+            `as_of`가 null이면 항상 false
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LatestStockPrice" }
+
+    LatestStockPrice:
+      type: object
+      description: "`price`와 `collected_at`은 함께 null이거나 함께 값이 있다. 둘 다 null이면 수집된 시세 없음"
+      required: [code, price, change_rate, collected_at]
+      properties:
+        code:
+          type: string
+          description: 종목 코드. `GET /watchlist/stocks`의 `code`와 합친다
+        price:
+          type: [number, "null"]
+          description: 마지막으로 수집된 현재가 (원)
+        change_rate:
+          type: [number, "null"]
+          description: 전일 대비율. 단위는 %다 (`1.23`은 1.23%). 가격과 같은 시각에 수집된 값이 없으면 null
+        collected_at:
+          type: [string, "null"]
+          format: date-time
+          description: 그 가격을 수집한 시각
+
+    StockPriceHistory:
+      type: object
+      required: [period, times, series]
+      properties:
+        period: { $ref: "#/components/schemas/StockPricePeriod" }
+        times:
+          type: array
+          maxItems: 500
+          description: |
+            공통 시각 축 (오름차순, 중복 없음). 칸의 시각은 구간의 끝이며, 값은 그 구간의 마지막 수집 가격이다.
+            - 하루의 첫 칸은 장 시작 + 간격이다 (09:01, 09:10, 10:00).
+            - 칸의 시각은 장 종료를 넘지 않는다 (1시간 간격의 마지막 칸은 15:30).
+            - 축의 마지막 칸은 그 칸의 마지막 수집 시각을 넘지 않는다.
+            - 1일 간격은 하루가 한 칸이고, 시각은 요청한 종목 중 그날 가장 늦은 수집 시각이다.
+            - 앞뒤 끝에서 모든 종목이 null인 칸은 뺀다.
+          items: { type: string, format: date-time }
+        series:
+          type: array
+          minItems: 1
+          maxItems: 4
+          description: 요청한 코드 순서. 자료가 없는 종목도 항목이 있다
+          items: { $ref: "#/components/schemas/StockPriceSeries" }
+
+    StockPriceSeries:
+      type: object
+      required: [code, prices, first_at, last_at, high, low, partial]
+      properties:
+        code: { $ref: "#/components/schemas/StockPriceCode" }
+        prices:
+          type: array
+          maxItems: 500
+          description: "`times`와 길이가 같다. 그 칸에 수집된 값이 없으면 null이고 앞 값으로 채우지 않는다"
+          items: { type: [number, "null"] }
+        first_at:
+          type: [string, "null"]
+          format: date-time
+          description: 기간 안의 첫 수집 시각 (칸의 시각이 아님). 자료가 없으면 null
+        last_at:
+          type: [string, "null"]
+          format: date-time
+          description: 기간 안의 마지막 수집 시각 (칸의 시각이 아님)
+        high:
+          type: [number, "null"]
+          description: 기간 전체 수집 가격의 최고 (`prices`의 최고와 다를 수 있다)
+        low:
+          type: [number, "null"]
+          description: 기간 전체 수집 가격의 최저
+        partial:
+          type: boolean
+          description: |
+            자료가 기간보다 짧은지. `1d`는 첫 수집이 장 시작보다 5분 넘게 늦으면 true.
+            그 밖에는 첫 수집 날짜가 범위 시작일보다 늦고, 범위 시작 전 10일에도 자료가 없으면 true.
+            자료가 없으면(`first_at`이 null) false
+
     ApiKeyStatus:
       type: string
       enum: [active, revoked]
@@ -853,6 +1083,14 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    StockPricesUnavailable:
+      description: |
+        시세 서버에 연결할 수 없거나 시간 초과(`VM_TIMEOUT_SECONDS`), 오류 응답. `Retry-After`는 보내지 않는다.
+        응답에 서버 주소, 계정, 쿼리를 넣지 않는다.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { detail: 시세를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요. }
     Forbidden:
       description: 권한 없음 (API 키에 필요한 scope가 없음 등)
       content:

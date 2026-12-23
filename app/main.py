@@ -27,6 +27,7 @@ from app.routers.api_keys.router import router as api_keys_router
 from app.routers.auth.router import router as auth_router
 from app.routers.chat.lifecycle import start_chat, stop_chat
 from app.routers.chat.router import router as chat_router
+from app.routers.stock_prices.router import router as stock_prices_router
 from app.routers.stocks.router import router as stocks_router
 from app.routers.users.router import router as users_router
 from app.routers.watchlist.router import router as watchlist_router
@@ -80,6 +81,7 @@ app.include_router(stocks_router, prefix="/api/v1")
 app.include_router(watchlist_router, prefix="/api/v1")
 app.include_router(api_keys_router, prefix="/api/v1")
 app.include_router(admin_api_keys_router, prefix="/api/v1")
+app.include_router(stock_prices_router, prefix="/api/v1")
 
 
 @app.exception_handler(DomainError)

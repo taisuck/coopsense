@@ -3,7 +3,7 @@
 #   docker compose -p coopsense up -d --build
 #
 # MongoDB, VictoriaMetrics, Ollama, Chroma는 공용 인프라라 여기에 넣지 않는다.
-# 주소는 app/.env(MONGODB_URL, OLLAMA_URL, CHROMA_DB_*)와 stock-agent/config.docker.yml(vm.url)에 적는다.
+# 주소는 app/.env(MONGODB_URL, OLLAMA_URL, CHROMA_DB_*, VM_URL)와 stock-agent/config.docker.yml(vm.url)에 적는다.
 #
 # 실행 전에 필요한 파일 (git에 없다)
 #   app/.env                         백엔드 설정 (app/.env.example 참고)

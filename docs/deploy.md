@@ -6,6 +6,22 @@
 2. API 베이스 이미지를 준비한다 (`scripts/build-api-base.sh`).
 3. `docker compose up -d --build`로 빌드하고 다시 띄운다.
 
+## 배포 전에 넣을 설정: 시세 조회 (#65)
+
+병합하기 전에 서버의 `/opt/coopsense/config/app.env`에 아래 키를 넣는다. 실제 값은 저장소에 적지 않는다.
+
+| 키 | 값 |
+|---|---|
+| `VM_URL` | VictoriaMetrics 기본 주소. `/api/v1/...` 경로와 계정은 넣지 않는다 |
+| `VM_USERNAME`, `VM_PASSWORD` | HTTP Basic 계정. 인증이 없는 서버면 비운다 |
+
+- API는 컨테이너에서 실행되므로 기본값 `http://localhost:8428`은 API 컨테이너 자신을 가리킨다. VictoriaMetrics가 같은 서버에 있다면 호스트 이름으로 `host.docker.internal`을 쓴다. 다른 서버라면 컨테이너에서 그 이름을 풀 수 있어야 한다.
+- 값이 없거나 틀려 VictoriaMetrics를 조회하지 못하면 시세 API(`/stock-prices/*`)만 503이고 나머지는 동작한다.
+- 단, `VM_URL`에 계정을 넣으면(`@` 포함) API 전체가 시작되지 않는다.
+- 나머지 키(`VM_TIMEOUT_SECONDS`, `STOCK_MARKET_OPEN`, `STOCK_MARKET_CLOSE`)는 기본값이 있다. 장 시각은 `stock-agent.yml`의 `market.open`/`close`와 같아야 한다.
+
+배포 뒤 확인할 항목은 [stock-prices.md](stock-prices.md) 9장에 있다.
+
 ## API 이미지 구성
 
 | 이미지 | 파일 | 내용 | 다시 빌드하는 때 |
