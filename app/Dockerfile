@@ -1,30 +1,13 @@
 # coopsense API 이미지
-# 빌드 (프로젝트 루트에서): docker build -f app/Dockerfile -t coopsense-api .
-FROM python:3.14-slim
+# 빌드 (프로젝트 루트에서):
+#   bash scripts/build-api-base.sh   # 패키지와 임베딩 모델을 담은 베이스 이미지 (없을 때만 빌드한다)
+#   docker build -f app/Dockerfile -t coopsense-api .
+ARG BASE_IMAGE=coopsense-api-base:latest
+FROM ${BASE_IMAGE}
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    HF_HOME=/opt/hf-cache
-
-WORKDIR /srv
-
-# torch는 CPU 버전만 받아 이미지 크기를 줄인다.
-COPY requirements.txt .
-RUN pip install --no-cache-dir \
-      --extra-index-url https://download.pytorch.org/whl/cpu \
-      -r requirements.txt
-
-# 임베딩 모델을 빌드할 때 미리 받아, 컨테이너가 시작할 때 다운로드하지 않게 한다.
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('jhgan/ko-sroberta-multitask')"
-
-COPY app ./app
+# 환경 변수, 작업 폴더(/srv), 실행 계정(appuser)은 app/Dockerfile.base에서 정한다.
+COPY --chown=appuser:appuser app ./app
 # RAG 벡터 DB는 원격 Chroma 서버에 있다 (app/.env의 CHROMA_DB_*).
-
-# 루트 권한 없이 실행한다.
-RUN useradd --create-home --uid 1000 appuser \
-    && mkdir -p /srv/logs \
-    && chown -R appuser:appuser /srv /opt/hf-cache
-USER appuser
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
