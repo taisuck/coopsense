@@ -1,0 +1,121 @@
+# 시스템 구성도 (초안)
+
+coopsense가 어떤 프로그램으로 이루어지고, 서로 어떻게 통신하는지 정리한다. 세부 설정은 각 문서를 본다.
+
+## 1. 전체 구성
+
+```mermaid
+flowchart TB
+    user(["사용자 브라우저"])
+    admin(["관리자 브라우저"])
+
+    subgraph compose["coopsense (docker compose)"]
+        web["web<br/>nginx + React · 5174"]
+        manage["manage<br/>nginx + React · 5173"]
+        api["api<br/>FastAPI · 8000"]
+        agent["stock-agent<br/>Go"]
+    end
+
+    subgraph infra["공용 인프라 (따로 띄움)"]
+        mongo[("MongoDB")]
+        mosquitto["Mosquitto<br/>MQTT 브로커"]
+        chroma[("Chroma<br/>벡터 DB")]
+        ollama["Ollama<br/>qwen2.5"]
+        vm[("VictoriaMetrics<br/>시계열 DB")]
+    end
+
+    subgraph external["외부 서비스"]
+        google["Google OAuth"]
+        kis["한국투자증권<br/>Open API"]
+    end
+
+    user -->|HTTP| web
+    admin -->|HTTP| manage
+    web -->|"/api"| api
+    manage -->|"/api"| api
+    user <-.->|"채팅 알림 (WebSocket)"| mosquitto
+
+    api -->|데이터 저장| mongo
+    api -->|"알림 발송, 계정 관리"| mosquitto
+    api -->|문서 검색| chroma
+    api -->|답변 생성| ollama
+    api -->|로그인| google
+
+    agent -->|"관심 종목 조회 (API 키)"| api
+    agent -->|시세 조회| kis
+    agent -->|시세 기록| vm
+```
+
+| 구성 요소 | 역할 | 관련 문서 |
+|---|---|---|
+| `web` | 일반 사용자 화면. nginx가 정적 파일을 주고 `/api/`를 `api`로 넘긴다 | [web/CLAUDE.md](../web/CLAUDE.md) |
+| `manage` | 관리자 화면. 구성은 `web`과 같다 | [manage/CLAUDE.md](../manage/CLAUDE.md) |
+| `api` | REST API, 인증, 채팅 워커(RAG). 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md) |
+| `stock-agent` | 장 중에 관심 종목의 현재가를 주기적으로 모은다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
+| MongoDB | 사용자, 관심 종목, API 키, 채팅 기록 | [database.md](database.md) |
+| Mosquitto | 채팅 결과를 브라우저에 알린다 | [mqtt.md](mqtt.md) |
+| Chroma, Ollama | 문서 검색과 답변 생성 | [rag.md](rag.md) |
+| VictoriaMetrics | 주식 시세 기록 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
+
+- 브라우저가 Mosquitto에 접속하는 주소는 `MQTT_PUBLIC_URL`이다. 비워 두면 현재 사이트의 `/mqtt`로 접속하고, web nginx가 브로커로 넘긴다.
+- VictoriaMetrics에 기록한 시세를 화면에 보여주는 기능은 아직 없다. web의 주식 차트는 예시 데이터다.
+
+## 2. 채팅 흐름
+
+질문은 바로 접수하고, 답변은 백그라운드에서 만든 뒤 MQTT로 알린다. 원본은 항상 MongoDB에 있다.
+
+```mermaid
+sequenceDiagram
+    participant B as 브라우저
+    participant A as api
+    participant D as MongoDB
+    participant M as Mosquitto
+    participant R as Chroma · Ollama
+
+    B->>A: 접속 정보 요청
+    A->>M: 브라우저용 임시 계정 생성
+    A-->>B: 계정, 토픽
+    B->>M: 접속, 내 토픽 구독
+    B->>A: 질문 전송
+    A->>D: 질문 저장 (queued)
+    A-->>B: 202 접수됨
+    A->>D: 상태 변경 (processing)
+    A->>R: 문서 검색, 답변 생성
+    R-->>A: 답변
+    A->>D: 답변 저장 (completed)
+    A->>M: 결과 알림
+    M-->>B: 결과 알림
+    Note over B,A: 미완료 질문이 있으면 30초마다 다시 조회해<br/>알림이 유실돼도 답변이 표시된다
+```
+
+## 3. 주식 시세 수집 흐름
+
+```mermaid
+sequenceDiagram
+    participant S as stock-agent
+    participant K as 한국투자증권
+    participant A as api
+    participant V as VictoriaMetrics
+
+    S->>K: 오늘이 개장일인지 확인
+    S->>A: 관심 종목 조회 (X-API-Key)
+    A-->>S: API 키 주인의 관심 종목
+    loop 장 중 (기본 09:00~15:30, 30초마다)
+        S->>K: 종목별 현재가 조회
+        K-->>S: 현재가
+        S->>V: 시세 기록 (kr_stock_*)
+    end
+```
+
+## 4. 배포 흐름 (개발계)
+
+```mermaid
+flowchart LR
+    pr["PR 병합<br/>(main)"] --> actions["GitHub Actions"]
+    actions --> runner["개발 서버의<br/>self-hosted runner"]
+    config[/"서버의 설정 파일<br/>app.env, stock-agent.yml"/] --> runner
+    runner --> base["API 베이스 이미지<br/>확인, 없으면 빌드"]
+    base --> up["docker compose<br/>빌드 후 재기동"]
+```
+
+자세한 내용은 [deploy.md](deploy.md)를 본다.
