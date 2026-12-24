@@ -15,7 +15,8 @@ export function AppLayout() {
       </div>
     )
   }
-  if (isError) {
+  // 이미 받은 내 정보가 있으면, 다시 확인하다 난 일시 오류로 보던 화면을 없애지 않는다.
+  if (isError && me === undefined) {
     return (
       <div className="cs-app">
         <div className="cs-notice is-error" role="alert">

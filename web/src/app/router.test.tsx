@@ -1,6 +1,7 @@
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { ME, mockApi } from '../test/mockApi.ts'
+import { authKeys } from '../shared/api/authApi.ts'
+import { ME, mockApi, type MockHandler } from '../test/mockApi.ts'
 import { renderRoute } from '../test/renderRoute.tsx'
 
 describe('router', () => {
@@ -19,8 +20,33 @@ describe('router', () => {
     expect(screen.getByText('me@example.com')).toBeInTheDocument()
   })
 
+  it('내 정보를 다시 확인할 때 토큰 갱신이 일시 오류면 로그인 화면으로 보내지 않고 보던 화면을 유지한다', async () => {
+    const handlers: Record<string, MockHandler> = { 'GET /users/me': [200, ME] }
+    const { calls } = mockApi(handlers)
+    const { router, queryClient } = renderRoute('/dashboard')
+    await screen.findByRole('heading', { name: '대시보드' })
+    handlers['GET /users/me'] = [401]
+    handlers['POST /auth/refresh'] = [503]
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: authKeys.me })
+      await new Promise((resolve) => setTimeout(resolve, 20)) // 바뀐 상태로 화면을 다시 그릴 때까지 기다린다.
+    })
+    expect(calls.some((c) => c.path === '/auth/refresh')).toBe(true)
+    expect(queryClient.getQueryState(authKeys.me)?.status).toBe('error')
+    expect(router.state.location.pathname).toBe('/dashboard')
+    expect(screen.getByRole('heading', { name: '대시보드' })).toBeInTheDocument()
+  })
+
   it('프로필 메뉴에서 로그아웃하면 로그인 화면으로 간다', async () => {
-    const { calls } = mockApi({ 'GET /users/me': [200, ME], 'POST /auth/logout': [204] })
+    let loggedIn = true
+    const { calls } = mockApi({
+      'GET /users/me': () => (loggedIn ? [200, ME] : [401]),
+      'POST /auth/refresh': [401],
+      'POST /auth/logout': () => {
+        loggedIn = false
+        return [204]
+      },
+    })
     const { user, router } = renderRoute('/dashboard')
     await user.click(await screen.findByRole('button', { name: '프로필 메뉴' }))
     await user.click(screen.getByRole('menuitem', { name: '로그아웃' }))

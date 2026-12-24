@@ -250,6 +250,31 @@ it('토큰을 갱신해도 401이면 로그인을 안내하고 자동 갱신을 
   await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
 })
 
+it.each(['503', '네트워크 오류'])('토큰 갱신이 일시 오류(%s)면 만료로 안내하지 않고 다음 60초에 다시 부른다', async (kind) => {
+  const { table, count } = open()
+  await chart()
+  let broken = true
+  const expiring = (ok: MockHandler): MockHandler => (req) => (broken ? [401] : typeof ok === 'function' ? ok(req) : ok)
+  table['GET /stock-prices/latest'] = expiring(latest({ '005930': { price: 71000 } }))
+  table['GET /stock-prices/history'] = expiring(history())
+  table['POST /auth/refresh'] = () => {
+    if (kind === '503') return UNAVAILABLE
+    throw new TypeError('Failed to fetch')
+  }
+  await passMinute()
+  expect(count('/auth/refresh')).toBeGreaterThan(0)
+  expect(await screen.findByText(/새 시세를 불러오지 못했습니다/)).toBeInTheDocument()
+  expect(screen.queryByText(/로그인이 만료되었습니다/)).not.toBeInTheDocument()
+  expect(lines(await chart(), '005930')).toHaveLength(1)
+
+  broken = false
+  const before = count('/stock-prices/latest')
+  await passMinute()
+  expect(count('/stock-prices/latest')).toBe(before + 1)
+  expect(await box(/삼성전자.*71,000원/)).toBeInTheDocument()
+  expect(screen.queryByText(/새 시세를 불러오지 못했습니다/)).not.toBeInTheDocument()
+})
+
 it('다른 탭에서 지운 종목이면 목록을 다시 불러와 선택에서 뺀다', async () => {
   let list = WATCHLIST
   const { count } = open({
