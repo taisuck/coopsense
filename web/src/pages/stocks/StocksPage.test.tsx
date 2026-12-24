@@ -81,7 +81,7 @@ it('1주를 기본으로 실제 시세를 카드, 차트, 표에 보여준다', 
 it('시세가 있는 처음 두 종목을 자동으로 고른다', async () => {
   open({ 'GET /stock-prices/latest': latest({ '005930': NONE }) })
   await chart()
-  expect(await box(/삼성전자.*수집된 시세 없음/)).not.toBeChecked()
+  expect(await box(/삼성전자.*아직 수집되지 않는 종목/)).not.toBeChecked()
   expect(await box(/SK하이닉스/)).toBeChecked()
   expect(await box(/NAVER/)).toBeChecked()
   expect(screen.getByText('· 2/4 선택')).toBeInTheDocument()
@@ -148,7 +148,7 @@ it('이 기간에만 자료가 없는 경우와 모든 종목에 시세가 없�
 
   const none = Object.fromEntries(WATCHLIST.map((s) => [s.code, NONE]))
   const { count } = open({ 'GET /stock-prices/latest': latest(none, { as_of: null }) })
-  expect(await screen.findByText('수집된 시세가 없습니다. 장 중에 수집되면 표시됩니다.')).toBeInTheDocument()
+  expect(await screen.findByText('아직 수집되지 않는 종목이라 보여줄 시세가 없습니다.')).toBeInTheDocument()
   expect(screen.getByText('· 0/4 선택')).toBeInTheDocument()
   expect(count('/stock-prices/history')).toBe(0)
 })
@@ -315,7 +315,7 @@ it('기간을 바꾸는 동안 이전 차트를 흐리게 두고 버튼은 바�
 
 it('관심 주식이 없으면 안내를 보여준다', async () => {
   open({ 'GET /watchlist/stocks': [200, []], 'GET /stock-prices/latest': [200, { as_of: null, delayed: false, items: [] }] })
-  expect(await screen.findByText('관심 주식이 없습니다.')).toBeInTheDocument()
+  expect(await screen.findByText('관심 주식이 없습니다. "종목 추가"를 눌러 첫 종목을 추가하세요.')).toBeInTheDocument()
   expect(screen.getByText('위에서 관심 주식을 체크하세요')).toBeInTheDocument()
 })
 

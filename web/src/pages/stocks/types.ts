@@ -17,6 +17,7 @@ export const DEFAULT_PERIOD: StockPricePeriod = '1w'
 export const periodLabel = (id: StockPricePeriod) => PERIODS.find((p) => p.id === id)!.label
 
 // 최근 시세: 'loading' 아직 모름, 'error' 받지 못함, 'none' 수집된 시세 없음
+// 추가한 직후처럼 응답에 그 종목이 아직 없으면 'none'이 아니라 'loading'이다.
 export type Quote = LatestStockPrice | 'loading' | 'error' | 'none'
 
 // 기간별 시세: 'loading' 아직 모름, 'error' 받지 못함

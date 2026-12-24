@@ -27,13 +27,40 @@
 }
 
 .card {
+  position: relative;
+  min-height: 100px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 2px solid var(--cs-line);
+}
+
+/* 카드를 가득 채워 삭제 버튼 밖은 모두 체크 영역이다. */
+.cardLabel {
   display: flex;
   gap: 12px;
   align-items: flex-start;
+  height: 100%;
+  box-sizing: border-box;
   padding: 14px;
-  border-radius: 16px;
-  border: 2px solid #ececec;
   cursor: pointer;
+}
+
+/* .cs-icon-btn의 position보다 우선하도록 .card와 함께 적는다. */
+.card .remove {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+.card .remove[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 위에 붙어 있는 안내가 초점을 가리지 않게 한다. */
+.check,
+.remove {
+  scroll-margin-top: 130px;
 }
 
 .check {
@@ -57,6 +84,28 @@
   align-items: baseline;
   gap: 6px;
   min-width: 0;
+}
+
+.cardTitle .code {
+  flex: none;
+}
+
+.cardTitle .lineNo {
+  align-self: center;
+  margin-left: auto;
+}
+
+/* 오른쪽은 삭제 버튼 자리 */
+.cardQuote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-right: 34px;
+  word-break: keep-all;
+}
+
+.cardQuote .price {
+  white-space: nowrap;
 }
 
 .cardName {
@@ -217,6 +266,128 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+}
+
+/* 삭제 오류와 되돌리기 안내. 목록이 길어도 보이게 위쪽에 붙인다. */
+.actionNotices {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.noticeActions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- 종목 추가 창 ---------- */
+
+/* 제목 줄까지 감싼다. 휴대폰에서는 이 높이를 화면 키보드 위까지로 맞춘다. */
+.addPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 16px 16px;
+}
+
+/* Bootstrap의 .modal-header, .btn-close보다 우선하도록 두 번 적는다. */
+.addHead.addHead {
+  padding: 0;
+  border: 0;
+}
+
+.addHead.addHead :global(.btn-close) {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0 -8px 0 auto;
+}
+
+.addResults {
+  height: min(360px, calc(100dvh - 240px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.addResultsBody {
+  min-height: 100%;
+}
+
+.options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.options .option {
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  background: var(--cs-accent-soft);
+  outline: 2px solid var(--cs-accent);
+  outline-offset: -2px;
+}
+
+.options .option[aria-disabled='true'] {
+  cursor: default;
+}
+
+.optionName {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.option .code {
+  flex: none;
+}
+
+.option .optionEnd {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  font-size: 12px;
+}
+
+@media (min-width: 576px) {
+  .addContent.addContent {
+    border-radius: 16px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .addPanel {
+    height: var(--add-vh, 100dvh);
+    box-sizing: border-box;
+  }
+
+  .addResults {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+  }
+
+  /* 16px보다 작으면 iOS가 화면을 확대한다. */
+  .addPanel input {
+    font-size: 16px;
+  }
 }
 
 .small {
