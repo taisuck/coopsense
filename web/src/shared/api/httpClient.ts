@@ -21,12 +21,19 @@ function errorMessage(status: number, body: unknown): string {
 }
 
 // 동시에 여러 요청이 401을 받아도 토큰 갱신은 한 번만 한다.
+// 갱신했으면 true, 로그인이 만료되었으면 false. 서버나 네트워크의 일시 오류면 만료인지 알 수 없으므로 오류를 던진다.
+// 원래 요청의 응답이 아니므로 상태 코드가 있는 HttpError로 던지지 않는다. (화면이 503, 404 등을 다르게 처리한다)
 let refreshing: Promise<boolean> | null = null
 
 function refreshTokens(): Promise<boolean> {
   refreshing ??= fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
+    .catch(() => null)
+    .then((r) => {
+      if (!r || r.status >= 500 || r.status === 429) {
+        throw new Error('로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      }
+      return r.ok
+    })
     .finally(() => {
       refreshing = null
     })

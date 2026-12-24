@@ -41,6 +41,35 @@ describe('httpClient', () => {
     await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
   })
 
+  it.each([
+    ['503', () => new Response(null, { status: 503 })],
+    ['429', () => new Response(null, { status: 429 })],
+    ['네트워크 오류', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('토큰 갱신이 일시 오류(%s)면 401로 알리지 않고, 다음 요청에서 다시 갱신한다', async (_, fail) => {
+    let refreshed = false
+    let broken = true
+    const { fetchMock } = mockApi({
+      'GET /users/me': () => (refreshed ? [200, { id: 1 }] : [401]),
+      'POST /auth/refresh': () => {
+        refreshed = true
+        return [204]
+      },
+    })
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => (broken && String(input).endsWith('/auth/refresh') ? fail() : original(input, init)))
+
+    // 함께 보낸 요청은 갱신 한 번을 나눠 쓰고, 모두 같은 오류를 받는다.
+    const errors = await Promise.all([1, 2].map(() => httpClient('/users/me').catch((e: unknown) => e)))
+    for (const error of errors) {
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBeInstanceOf(HttpError)
+    }
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))).toHaveLength(1)
+
+    broken = false
+    await expect(httpClient('/users/me')).resolves.toEqual({ id: 1 })
+  })
+
   it('빈 값은 빼고 쿼리 문자열을 만든다', () => {
     expect(toQuery({ q: '김', status: undefined, role: '', offset: 0 })).toBe('?q=%EA%B9%80&offset=0')
     expect(toQuery({})).toBe('')
