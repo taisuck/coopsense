@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>#83 차트 기준일 목업 (예시 값)</title>
+<!-- 화면 명세: docs/ui/83-stock-chart-date.md. 정적 목업이며 값은 모두 예시다. 외부 요청은 없다. -->
+<style>
+  :root {
+    --cs-bg: #e9e9e9; --cs-surface: #ffffff; --cs-surface-soft: #f5f5f5; --cs-line: #ececec; --cs-border: #e3e3e3;
+    --cs-ink: #141414; --cs-ink-soft: #3b3b3b; --cs-danger: #e5484d; --cs-rise: #d92d33; --cs-fall: #1f5fd1;
+    --cs-font: Inter, 'Noto Sans KR', -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: var(--cs-bg); font-family: var(--cs-font); color: var(--cs-ink); }
+  p { margin: 0; }
+  .doc { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .doc h2 { margin: 12px 0 0; font-size: 18px; font-weight: 600; }
+  .cap { font-size: 13px; line-height: 1.5; margin-bottom: 8px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .phone { width: 328px; max-width: 100%; }
+
+  /* 기존 스타일 */
+  .cs-main { background: var(--cs-surface); border-radius: 22px; padding: 32px clamp(20px, 3vw, 40px); display: flex; flex-direction: column; gap: 20px; }
+  .cs-h2 { margin: 0; font-size: 16px; font-weight: 500; }
+  .cs-muted { font-size: 13px; line-height: 1.5; color: var(--cs-ink-soft); font-variant-numeric: tabular-nums; }
+  .cs-badge { align-self: flex-end; font-size: 12px; font-weight: 500; color: var(--cs-ink-soft); background: var(--cs-surface-soft); padding: 6px 12px; border-radius: 999px; }
+  .cs-btn { height: 44px; padding: 0 18px; border: 1px solid var(--cs-border); border-radius: 999px; background: var(--cs-surface); color: var(--cs-ink-soft); font: inherit; font-size: 14px; font-weight: 500; white-space: nowrap; }
+  .cs-input { height: 44px; padding: 0 16px; border: 1px solid var(--cs-border); border-radius: 999px; background: var(--cs-surface); font: inherit; font-size: 14px; color: var(--cs-ink); }
+  .cs-notice { border-radius: 16px; padding: 14px 16px; font-size: 14px; line-height: 1.5; background: var(--cs-surface-soft); color: var(--cs-ink-soft); }
+  .cs-notice.is-error { background: #fde9e9; color: #8f1d22; }
+  .cs-table-wrap { border: 1px solid var(--cs-line); border-radius: 16px; overflow-x: auto; }
+  .cs-table { width: 100%; min-width: 660px; border-collapse: collapse; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .cs-table th { padding: 12px 16px; font-weight: 500; font-size: 13px; color: var(--cs-ink-soft); background: var(--cs-surface-soft); }
+  .cs-table td { padding: 12px 16px; border-top: 1px solid var(--cs-line); }
+  .cs-table th:first-child, .cs-table td:first-child { text-align: left; }
+  .chartCard { border: 1px solid var(--cs-line); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+  .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .segment { display: flex; gap: 4px; background: var(--cs-surface-soft); border-radius: 999px; padding: 4px; }
+  .segment button { height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--cs-ink); font: inherit; font-size: 13.5px; font-weight: 500; }
+  .segment [aria-pressed='true'] { background: #fff; box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.12); }
+  .body { display: flex; flex-direction: column; gap: 16px; }
+  .stale { opacity: 0.5; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--cs-ink-soft); }
+  .no { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-right: 4px; border: 2px solid #6d4cf2; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--cs-ink); }
+  .no.b { border-color: #ff5f8a; }
+  .up { color: var(--cs-rise); font-weight: 500; }
+  .down { color: var(--cs-fall); font-weight: 500; }
+  .plot { width: 100%; height: 220px; display: block; }
+  .empty { height: 220px; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; font-size: 14px; color: var(--cs-ink-soft); border-radius: 12px; background: repeating-linear-gradient(115deg, #f1f1f1 0 2px, transparent 2px 9px); }
+
+  /* 새 스타일 */
+  .dateRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .dateLabel { font-size: 13.5px; font-weight: 500; color: var(--cs-ink-soft); }
+  .dateInput { width: 168px; min-width: 0; max-width: 100%; }
+  .dateInput[aria-invalid='true'] { border-color: var(--cs-danger); }
+
+  /* 640px 이하 (목업에서는 .phone으로 흉내) */
+  .phone .cs-main { padding: 20px; }
+  .phone .chartCard { padding: 16px; }
+  .phone .segment { width: 100%; }
+  .phone .segment button { flex: 1; padding: 0; font-size: 12.5px; }
+  .phone .dateLabel { flex: 0 0 100%; }
+  .phone .dateInput { font-size: 16px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="lines" viewBox="0 0 800 220" preserveAspectRatio="none">
+    <path d="M0 1H800M0 110H800M0 219H800" stroke="#ececec" fill="none" vector-effect="non-scaling-stroke" />
+    <path d="M0 130H800" stroke="#8c8c8c" stroke-dasharray="4 4" fill="none" vector-effect="non-scaling-stroke" />
+    <path d="M0 130L90 112L180 120L280 84L390 92L500 60L610 70L710 42L800 50" stroke="#6d4cf2" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke" />
+    <path d="M0 130L100 142L210 126L320 156L430 148L540 176L650 162L800 170" stroke="#ff5f8a" stroke-width="2.5" fill="none" vector-effect="non-scaling-stroke" />
+  </symbol>
+</svg>
+<div class="doc">
+  <p class="cap"><strong>#83 목업. 예시 값이며 실제 시세가 아닙니다.</strong> 오늘은 2026-12-24(목)이라고 가정합니다. 버튼은 동작하지 않습니다.</p>
+
+  <h2>넓은 화면</h2>
+  <div>
+    <p class="cap">A. 현재 기준: 입력에 오늘 날짜가 보이고 "현재로"가 없다</p>
+    <div class="cs-main">
+      <span class="cs-badge">12/24 14:20 기준</span>
+      <section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기간의 첫 수집 가격 대비 · 12/18 ~ 12/24 14:20</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="false">1일</button><button aria-pressed="true">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="a">기준일</label><input id="a" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2026-12-24" /></div>
+        <div class="body">
+          <div class="legend"><span><span class="no">1</span>삼성전자 <span class="up">▲ 1.20%</span></span><span><span class="no b">2</span>SK하이닉스 <span class="down">▼ 0.85%</span></span></div>
+          <svg class="plot" role="img" aria-label="예시 차트"><use href="#lines" /></svg>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div>
+    <p class="cap">B. 과거 기준일: 부제, 배지, 표의 열이 바뀐다</p>
+    <div class="cs-main">
+      <span class="cs-badge">현재 시세 12/24 14:20 기준</span>
+      <section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기준일 12/16 (수) · 기간의 첫 수집 가격 대비 · 12/10 ~ 12/16 15:30</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="false">1일</button><button aria-pressed="true">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="b">기준일</label><input id="b" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2026-12-16" /><button class="cs-btn">현재로</button></div>
+        <div class="body">
+          <div class="legend"><span><span class="no">1</span>삼성전자 <span class="up">▲ 2.00%</span></span><span><span class="no b">2</span>SK하이닉스 <span class="down">▼ 1.00%</span></span></div>
+          <svg class="plot" role="img" aria-label="예시 차트"><use href="#lines" /></svg>
+        </div>
+      </section>
+      <div class="cs-table-wrap"><table class="cs-table">
+        <thead><tr><th scope="col">종목</th><th scope="col">기간 마지막 가격</th><th scope="col">기간 등락</th><th scope="col">기간 최고</th><th scope="col">기간 최저</th><th scope="col">자료 시작</th></tr></thead>
+        <tbody>
+          <tr><td><span class="no">1</span>삼성전자</td><td>71,400원</td><td class="up">▲ 2.00%</td><td>71,600원</td><td>69,900원</td><td>12/10</td></tr>
+          <tr><td><span class="no b">2</span>SK하이닉스</td><td>198,000원</td><td class="down">▼ 1.00%</td><td>200,500원</td><td>197,000원</td><td>12/10</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </div>
+
+  <h2>360px 화면</h2>
+  <div class="phones">
+    <div class="phone">
+      <p class="cap">C. 1일, 다른 날을 보여줌 + 자료가 짧음</p>
+      <div class="cs-main"><section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기준일 12/19 (토) · 첫 수집 가격 대비 · 12/18 (금)</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="true">1일</button><button aria-pressed="false">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="c">기준일</label><input id="c" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2026-12-19" /><button class="cs-btn">현재로</button></div>
+        <div class="body">
+          <div class="legend"><span><span class="no">1</span>삼성전자 <span class="up">▲ 0.42%</span> · 10:42부터</span><span><span class="no b">2</span>SK하이닉스 <span class="down">▼ 0.31%</span> · 10:42부터</span></div>
+          <p class="cs-notice">12/19 (토)에는 수집된 시세가 없어 12/18 (금) 차트를 보여줍니다.</p>
+          <p class="cs-muted">10:42부터 수집된 자료입니다.</p>
+          <svg class="plot" role="img" aria-label="예시 차트"><use href="#lines" /></svg>
+        </div>
+      </section></div>
+    </div>
+
+    <div class="phone">
+      <p class="cap">D. 12/16을 고르고 기다리는 중: 부제와 차트는 이전(현재 기준) 그대로</p>
+      <div class="cs-main"><section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기간의 첫 수집 가격 대비 · 12/18 ~ 12/24 14:20</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="false">1일</button><button aria-pressed="true">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="d">기준일</label><input id="d" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2026-12-16" /><button class="cs-btn">현재로</button></div>
+        <div class="body stale" aria-busy="true">
+          <div class="legend"><span><span class="no">1</span>삼성전자 <span class="up">▲ 1.20%</span></span><span><span class="no b">2</span>SK하이닉스 <span class="down">▼ 0.85%</span></span></div>
+          <svg class="plot" role="img" aria-label="예시 차트"><use href="#lines" /></svg>
+        </div>
+      </section></div>
+    </div>
+
+    <div class="phone">
+      <p class="cap">E. 미래 날짜를 직접 입력: 차트는 적용 중이던 현재 기준 그대로</p>
+      <div class="cs-main"><section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기간의 첫 수집 가격 대비 · 12/18 ~ 12/24 14:20</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="false">1일</button><button aria-pressed="true">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="e">기준일</label><input id="e" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2026-12-30" aria-invalid="true" aria-describedby="e-err" /></div>
+        <p class="cs-notice is-error" id="e-err">아직 오지 않은 날짜입니다. 12/24 (목)까지 고를 수 있습니다.</p>
+        <div class="body">
+          <div class="legend"><span><span class="no">1</span>삼성전자 <span class="up">▲ 1.20%</span></span><span><span class="no b">2</span>SK하이닉스 <span class="down">▼ 0.85%</span></span></div>
+          <svg class="plot" role="img" aria-label="예시 차트"><use href="#lines" /></svg>
+        </div>
+      </section></div>
+    </div>
+
+    <div class="phone">
+      <p class="cap">F. 1일, 자료 없음</p>
+      <div class="cs-main"><section class="chartCard">
+        <div class="sectionHead">
+          <div><h3 class="cs-h2">수익률 비교</h3><p class="cs-muted">기준일 2025/3/5 (수) · 첫 수집 가격 대비</p></div>
+          <div class="segment" role="group" aria-label="기간"><button aria-pressed="true">1일</button><button aria-pressed="false">1주</button><button aria-pressed="false">1개월</button><button aria-pressed="false">3개월</button><button aria-pressed="false">1년</button></div>
+        </div>
+        <div class="dateRow"><label class="dateLabel" for="f">기준일</label><input id="f" type="date" class="cs-input dateInput" min="2000-01-01" max="2026-12-24" value="2025-03-05" /><button class="cs-btn">현재로</button></div>
+        <div class="body">
+          <div class="legend"><span><span class="no">1</span>삼성전자 · 이 기간에 자료 없음</span><span><span class="no b">2</span>SK하이닉스 · 이 기간에 자료 없음</span></div>
+          <div class="empty">이 기간에 수집된 자료가 없습니다. 다른 날짜를 골라 보세요.</div>
+        </div>
+      </section></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

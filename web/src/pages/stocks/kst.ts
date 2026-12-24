@@ -31,6 +31,12 @@ export function toKst(value: string | number): KstTime {
   }
 }
 
+// 날짜만 다룰 때는 'YYYY-MM-DD' 글자를 쓴다. 이 형식은 글자 순서가 날짜 순서와 같다.
+export const kstToday = () => new Date(Date.now() + KST_OFFSET).toISOString().slice(0, 10)
+
+// 'YYYY-MM-DD'의 KST 0시
+export const parseKstDate = (date: string) => toKst(`${date}T00:00:00+09:00`)
+
 export const thisKstYear = () => toKst(Date.now()).year
 
 // 월요일에 시작하는 주의 번호 (1970-01-01은 목요일)

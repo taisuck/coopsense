@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { StockPriceHistory, StockPriceSeries } from './api/stockPricesApi.ts'
+import type { DatedPriceHistory, StockPriceSeries } from './api/stockPricesApi.ts'
 import { buildChart, returnRange, shortDataNotice, splitSegments, spreadLabels } from './chartModel.ts'
 import { formatChange } from './format.ts'
 
@@ -9,7 +9,7 @@ function series(code: string, prices: (number | null)[], more: Partial<StockPric
   const first = prices.findIndex((p) => p !== null)
   return { code, prices, first_at: first < 0 ? null : TIMES[first], last_at: null, high: 999, low: 1, partial: false, ...more }
 }
-const history = (...list: StockPriceSeries[]): StockPriceHistory => ({ period: '1w', times: TIMES, series: list })
+const history = (...list: StockPriceSeries[]): DatedPriceHistory => ({ period: '1w', baseDate: null, times: TIMES, series: list })
 
 it('null에서 선을 나누고 앞뒤를 잇지 않는다', () => {
   expect(splitSegments([null, 1, 2, null, null, 3, null, 4, 5]).map((seg) => seg.map((p) => p.index))).toEqual([[1, 2], [5], [7, 8]])
@@ -45,7 +45,8 @@ it('첫 가격이 0이면 0보다 큰 첫 가격을 기준으로 한다', () => 
   const b = chart.series.get('B')!
   expect(a.returns).toEqual([null, 0, 110 / 100 - 1, null])
   expect(a.change).toBeCloseTo(0.1)
-  expect(b).toMatchObject({ count: 0, change: null })
+  expect(a.last).toBe(110) // 선 끝의 가격
+  expect(b).toMatchObject({ count: 0, change: null, last: null })
   const { lo, hi } = returnRange([a, b])
   expect(Number.isFinite(lo) && Number.isFinite(hi)).toBe(true)
 })

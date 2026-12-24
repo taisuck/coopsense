@@ -66,11 +66,11 @@ def subtract_months(day: date, months: int) -> date:
     return date(year, month0 + 1, min(day.day, last_day))
 
 
-def first_day(period: StockPricePeriod, today: date) -> date:
-    """1d를 뺀 기간의 시작일. 오늘을 포함해 센다."""
+def first_day(period: StockPricePeriod, base: date) -> date:
+    """1d를 뺀 기간의 시작일. 기준일을 포함해 센다."""
     if period is StockPricePeriod.WEEK:
-        return today - timedelta(days=6)
-    return subtract_months(today, PERIOD_MONTHS[period]) + ONE_DAY
+        return base - timedelta(days=6)
+    return subtract_months(base, PERIOD_MONTHS[period]) + ONE_DAY
 
 
 @dataclass(frozen=True)
@@ -224,9 +224,16 @@ class StockPriceService:
         return last is not None and self.now - last > TOLERANCE
 
     async def history(
-        self, user: User, codes: Sequence[str], period: StockPricePeriod
+        self,
+        user: User,
+        codes: Sequence[str],
+        period: StockPricePeriod,
+        base_date: date | None = None,
     ) -> StockPriceHistory:
-        """기간별 시세. 관심 종목이 아닌 코드가 있으면 시세를 조회하지 않는다."""
+        """기준일(없으면 오늘)을 끝으로 하는 기간별 시세.
+
+        관심 종목이 아닌 코드가 있으면 시세를 조회하지 않는다.
+        """
         codes = list(dict.fromkeys(codes))
         if not set(codes) <= set(await self._watch_codes(user)):
             raise NotFoundError("관심 주식에 등록되지 않은 종목입니다.")
@@ -235,7 +242,7 @@ class StockPriceService:
         prices: dict[str, list[float | None]] = {code: [] for code in codes}
         stats: dict[str, PriceStats] = {}
         async with self.prices.deadline():
-            grid = await self._grid(codes, period)
+            grid = await self._grid(codes, period, base_date or self.now.date())
             if grid is not None:
                 until = min(at_kst(grid.last + ONE_DAY), self.now)
                 cells, stats = await run_all(
@@ -265,16 +272,21 @@ class StockPriceService:
             )
         return StockPriceHistory(period=period, times=times, series=series)
 
-    async def _grid(self, codes: list[str], period: StockPricePeriod) -> Grid | None:
+    async def _grid(
+        self, codes: list[str], period: StockPricePeriod, base: date
+    ) -> Grid | None:
         """조회할 칸. 1d인데 최근 거래일이 없으면 None."""
         step = STEPS[period]
-        today = self.now.date()
         if period is not StockPricePeriod.DAY:
-            return Grid(first_day(period, today), today, step)
+            return Grid(first_day(period, base), base, step)
+        # 과거 기준일이면 그날이 끝나는 시각까지만 찾는다.
+        until = min(at_kst(base + ONE_DAY), self.now)
         for window in LOOKBACKS:
-            last = await self.prices.last_collected_at(window, self.now, codes)
+            last = await self.prices.last_collected_at(window, until, codes)
             if last is not None:
-                return Grid(last.date(), last.date(), step)
+                # 다음 날 0시 정각의 표본이 있어도 기준일을 넘지 않는다.
+                day = min(last.date(), base)
+                return Grid(day, day, step)
         return None
 
 

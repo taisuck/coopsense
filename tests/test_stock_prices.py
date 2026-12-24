@@ -3,15 +3,18 @@
 import asyncio
 import base64
 import json
+import math
 import re
 import traceback
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qsl
 
 import httpx
 import pytest
+import yaml
 from bson import ObjectId
 from pydantic import ValidationError
 
@@ -557,6 +560,216 @@ def test_partial_1w(client, vm, user, samples, partial):
     for at in samples:
         vm.add(SAMSUNG, at, 1)
     assert history(client, "1w", SAMSUNG)["series"][0]["partial"] is partial
+
+
+# ---- 기준일 (#83) ----
+
+
+def history_at(client, vm, period, base_date=None) -> tuple[dict, list[dict]]:
+    """응답과 VM 요청. 함께 보내는 호출은 순서가 바뀔 수 있어 정렬한다."""
+    vm.forms.clear()
+    params = {"codes": [SAMSUNG], "period": period}
+    if base_date is not None:
+        params["base_date"] = base_date
+    response = client.get(HISTORY, params=params)
+    assert response.status_code == 200, response.text
+    return response.json(), sorted(vm.forms, key=lambda f: sorted(f.items()))
+
+
+def add_weekdays(vm, first: date, last: date) -> None:
+    """평일마다 10시와 15시의 표본을 넣는다. 가격은 월일이다 (12/16이면 1216)."""
+    for i in range((last - first).days + 1):
+        day = first + timedelta(days=i)
+        if day.weekday() < 5:
+            for clock in ("10:00:00", "15:00:00"):
+                vm.add(SAMSUNG, f"{day}T{clock}", day.month * 100 + day.day)
+
+
+@pytest.mark.parametrize(
+    "now",
+    [
+        "2026-12-23T14:20:30.500",
+        "2026-12-27T12:00:00",  # 휴장일
+    ],
+)
+@pytest.mark.parametrize("period", PERIODS)
+def test_base_date_today_is_same_as_none(client, vm, user, period, now):
+    set_now(now)
+    add_weekdays(vm, date(2026, 12, 1), date(2026, 12, 22))
+    vm.add(SAMSUNG, "2026-12-23T14:20:10", 100)
+    expected = history_at(client, vm, period)
+    assert expected[0]["times"]
+    assert history_at(client, vm, period, now[:10]) == expected
+    # 최근 거래일은 자정이 아니라 지금(초 단위 올림)까지에서 찾는다.
+    if period == "1d":
+        asked = [f["time"] for f in expected[1] if f["query"].startswith("max(")]
+        assert asked == [str(math.ceil(kst(now).timestamp()))]
+
+
+@pytest.mark.parametrize(
+    ("period", "first"),
+    [
+        ("1d", "2026-12-16"),
+        ("1w", "2026-12-10"),
+        ("1m", "2026-11-17"),
+        ("3m", "2026-09-17"),
+        ("1y", "2025-12-17"),
+    ],
+)
+def test_base_date_range(client, vm, user, period, first):
+    """시작일이 맞고, 기준일 다음 날 0시 이후를 조회하지 않는다."""
+    vm.add(SAMSUNG, "2026-12-16T10:00:00", 1)
+    _, forms = history_at(client, vm, period, "2026-12-16")
+    assert len(forms) == (4 if period == "1d" else 3)
+    limit = int(kst("2026-12-17T00:00:00").timestamp())
+    assert all(int(f.get("time") or f["end"]) <= limit for f in forms)
+    # 통계의 구간은 시작일 0시부터 기준일이 끝날 때까지다.
+    stats = next(f for f in forms if f["query"].startswith("union("))
+    seconds = limit - int(kst(f"{first}T00:00:00").timestamp())
+    assert int(stats["time"]) == limit
+    assert f"[{seconds}s]" in stats["query"]
+    # 칸의 시작도 같은 날에서 센다.
+    starts = {int(f["start"]) for f in forms if "start" in f}
+    step = {"1d": 60, "1w": 600, "1m": 3600}.get(period)
+    clock = "09:00:00" if step else "00:00:00"
+    first_slot = kst(f"{first}T{clock}").timestamp() + (step or 86400)
+    assert starts == {int(first_slot)}
+
+
+@pytest.mark.parametrize("period", PERIODS)
+def test_base_date_excludes_next_day(client, vm, user, period):
+    vm.add(SAMSUNG, "2026-12-16T10:00:00", 10)
+    vm.add(SAMSUNG, "2026-12-16T15:29:50", 11)
+    vm.add(SAMSUNG, "2026-12-17T09:00:10", 99)
+    vm.add(SAMSUNG, "2026-12-17T10:00:00", 1)
+    body, _ = history_at(client, vm, period, "2026-12-16")
+    assert {t[:10] for t in body["times"]} == {"2026-12-16"}
+    series = body["series"][0]
+    assert series["prices"][-1] == 11
+    assert not {99, 1} & set(series["prices"])
+    assert (series["high"], series["low"]) == (11, 10)
+    assert series["last_at"] == "2026-12-16T15:29:50+09:00"
+
+
+@pytest.mark.parametrize("later", [False, True])
+def test_base_date_1d_on_closed_day(client, vm, user, later):
+    """토요일이면 금요일을 보여주고, 그 뒤의 표본에는 영향받지 않는다."""
+    vm.add(SAMSUNG, "2026-12-18T10:00:00", 18)
+    if later:
+        vm.add(SAMSUNG, "2026-12-21T10:00:00", 21)
+        vm.add(SAMSUNG, "2026-12-23T10:00:00", 23)
+    body, _ = history_at(client, vm, "1d", "2026-12-19")
+    assert short(body["times"]) == ["12-18 10:00"]
+    series = body["series"][0]
+    assert (series["prices"], series["high"], series["low"]) == ([18], 18, 18)
+
+
+def test_base_date_1d_midnight_sample(client, vm, user):
+    """다음 날 0시 정각의 표본이 있어도 기준일의 차트가 나온다."""
+    vm.add(SAMSUNG, "2026-12-16T10:00:00", 16)
+    vm.add(SAMSUNG, "2026-12-17T00:00:00", 17)
+    body, _ = history_at(client, vm, "1d", "2026-12-16")
+    assert short(body["times"]) == ["12-16 10:00"]
+
+
+def test_base_date_1d_looks_back_400_days(client, vm, user):
+    vm.add(SAMSUNG, "2026-03-02T10:00:00", 1)
+    vm.add(SAMSUNG, "2026-12-17T10:00:00", 2)
+    body, forms = history_at(client, vm, "1d", "2026-12-16")
+    assert short(body["times"]) == ["03-02 10:00"]
+    assert len(forms) == 5
+
+
+@pytest.mark.parametrize("base_date", ["2000-01-01", "2026-12-16"])
+@pytest.mark.parametrize("period", PERIODS)
+def test_base_date_without_data(client, vm, user, period, base_date):
+    vm.add(SAMSUNG, "2026-12-17T10:00:00", 1)
+    body, _ = history_at(client, vm, period, base_date)
+    assert body["times"] == []
+    assert body["series"][0]["last_at"] is None
+
+
+@pytest.mark.parametrize(
+    "base_date",
+    [
+        "2026-12-24",  # 내일
+        "1999-12-31",
+        "2026-02-30",
+        "",
+        "20261216",
+        "1797379200",
+        "2026-12-16T00:00:00",
+        "2026-12-16\n",
+        "２０２６-12-16",  # 전각 숫자
+    ],
+)
+def test_base_date_invalid(client, vm, user, base_date):
+    params = {"codes": [SAMSUNG], "period": "1w", "base_date": base_date}
+    response = client.get(HISTORY, params=params)
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert error["loc"] == ["query", "base_date"]
+    assert vm.requests == []
+
+
+def test_base_date_today_is_kst(client, vm, user):
+    """UTC로는 아직 전날이어도 KST 날짜로 판단한다."""
+    set_now("2026-12-24T00:00:30")
+    params = {"codes": [SAMSUNG], "period": "1w"}
+    for base_date, status in (("2026-12-24", 200), ("2026-12-25", 422)):
+        response = client.get(HISTORY, params=params | {"base_date": base_date})
+        assert response.status_code == status
+
+
+def test_base_date_check_order(client, db, vm):
+    """401, 422, 404 순서로 검사하고 모두 VM을 부르지 않는다."""
+
+    def status(base_date: str) -> int:
+        params = {"codes": ["035720"], "period": "1w", "base_date": base_date}
+        return client.get(HISTORY, params=params).status_code
+
+    assert [status("2026-12-24"), status("20261216")] == [401, 401]
+    client.headers.update(session(add_user(db)))
+    assert [status("2026-12-24"), status("20261216")] == [422, 422]
+    assert status("2026-12-16") == 404
+    assert vm.requests == []
+
+
+@pytest.mark.parametrize(
+    ("samples", "partial"),
+    [
+        (["2026-12-10T15:00:00"], False),  # 기준일 범위의 시작일 당일
+        (["2026-12-11T09:00:00"], True),
+        (["2026-12-04T10:00:00", "2026-12-11T09:00:00"], False),  # 전 10일 안
+    ],
+)
+def test_base_date_partial(client, vm, user, samples, partial):
+    for at in samples:
+        vm.add(SAMSUNG, at, 1)
+    body, _ = history_at(client, vm, "1w", "2026-12-16")
+    assert body["series"][0]["partial"] is partial
+
+
+def test_base_date_partial_1d(client, vm, user):
+    vm.add(SAMSUNG, "2026-12-15T09:00:10", 1)
+    vm.add(SAMSUNG, "2026-12-16T10:00:00", 1)
+    for base_date, partial in (("2026-12-15", False), ("2026-12-16", True)):
+        body, _ = history_at(client, vm, "1d", base_date)
+        assert body["series"][0]["partial"] is partial
+
+
+def test_base_date_openapi_matches_design():
+    """자동 생성되는 인자의 이름, 필수 여부, 설명이 설계 문서와 같다."""
+    spec = yaml.safe_load(Path("docs/openapi.yml").read_text(encoding="utf-8"))
+
+    def base_date(paths: dict, path: str) -> tuple:
+        parameters = paths[path]["get"]["parameters"]
+        (found,) = [p for p in parameters if p.get("name") == "base_date"]
+        return found["in"], found["required"], found["description"].strip()
+
+    assert base_date(app.openapi()["paths"], HISTORY) == base_date(
+        spec["paths"], "/stock-prices/history"
+    )
 
 
 # ---- 날짜 계산 ----
