@@ -28,6 +28,8 @@ interface Selection {
 export default function StocksPage() {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [period, setPeriod] = useState<StockPricePeriod>(DEFAULT_PERIOD)
+  // 차트의 기준일(YYYY-MM-DD). null이면 현재 기준이고, 오늘을 골라도 null이다.
+  const [baseDate, setBaseDate] = useState<string | null>(null)
   const [limitHit, setLimitHit] = useState(false)
   const [retrying, setRetrying] = useState(false)
   // 화면에 들어올 때 관심 목록이 비어 있었는지와, 이 화면에서 추가하거나 되돌린 종목
@@ -95,7 +97,7 @@ export default function StocksPage() {
   const checked = (selection?.codes ?? []).filter((code) => stocks.some((s) => s.code === code))
   const requested = checked.filter(isPriceCode)
   const historyEnabled = requested.length > 0
-  const history = usePriceHistory(requested, period, historyEnabled)
+  const history = usePriceHistory(requested, period, baseDate, historyEnabled)
 
   const hasHistory = history.data !== undefined && !history.isPlaceholderData
   const notFound = hasStatus(history.error, 404)
@@ -192,8 +194,10 @@ export default function StocksPage() {
   }))
 
   const undecided = watchlist.isPending || (stocks.length > 0 && selection === null)
+  // 최근 시세가 없어도 과거 자료는 있을 수 있다. 과거 기준일에 체크한 종목이 있으면 차트 조회의 상태를 따른다.
+  const pastChart = baseDate !== null && checked.length > 0
   let chartStatus: ChartStatus = 'ready'
-  if (latest.data && stocks.length > 0 && stocks.every((s) => quoteOf(s.code) === 'none')) chartStatus = 'noQuotes'
+  if (!pastChart && latest.data && stocks.length > 0 && stocks.every((s) => quoteOf(s.code) === 'none')) chartStatus = 'noQuotes'
   else if (undecided) chartStatus = 'loading'
   else if (checked.length === 0) chartStatus = 'unselected'
   else if (requested.length === 0) chartStatus = 'noQuotes'
@@ -212,7 +216,7 @@ export default function StocksPage() {
           <p>관심 주식을 체크하면 아래 차트에서 수익률을 겹쳐 비교합니다. 최대 {MAX_COMPARE}개까지 고를 수 있습니다.</p>
         </div>
         {/* 첫 종목을 추가한 직후의 빈 응답을 "시세 없음"으로 보이지 않는다. */}
-        {latest.data && stocks.length > 0 && (latest.data.as_of !== null || uncovered.length === 0) && <QuoteTime latest={latest.data} />}
+        {latest.data && stocks.length > 0 && (latest.data.as_of !== null || uncovered.length === 0) && <QuoteTime latest={latest.data} past={baseDate !== null} />}
       </div>
 
       <section aria-labelledby="watch-h" className={styles.section}>
@@ -238,7 +242,7 @@ export default function StocksPage() {
           <div className={`cs-notice is-error ${styles.notice}`} role="status">
             <span>
               새 시세를 불러오지 못했습니다.
-              {keptTime && ` ${formatDateTime(toKst(keptTime))} 기준 값을 보여줍니다.`}
+              {keptTime && `${baseDate === null ? '' : ' 카드는'} ${formatDateTime(toKst(keptTime))} 기준 값을 보여줍니다.`}
             </span>
             <RetryButton retrying={retrying} onRetry={retry} />
           </div>
@@ -294,10 +298,12 @@ export default function StocksPage() {
         status={chartStatus}
         period={period}
         onPeriod={setPeriod}
+        baseDate={baseDate}
+        onBaseDate={setBaseDate}
         chart={chart}
         stocks={compared}
         stale={stale}
-        quietError={latestFailed}
+        quietError={latestFailed && baseDate === null}
         retrying={retrying}
         onRetry={retry}
       />
@@ -306,7 +312,8 @@ export default function StocksPage() {
         <h2 id="tbl-h" className="cs-h2">
           선택한 종목
         </h2>
-        <SelectedTable stocks={compared} stale={stale && chart !== null} />
+        {/* 열 이름은 고른 기준일이 아니라 보여주는 자료의 기준일을 따른다. */}
+        <SelectedTable stocks={compared} stale={stale && chart !== null} past={(chart ? chart.baseDate : baseDate) !== null} />
       </section>
 
       <AddStockModal

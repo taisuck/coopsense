@@ -130,7 +130,7 @@ it('지점이 1개면 부족 안내를 보여준다', async () => {
   const { user } = open({ 'GET /stock-prices/history': history({ '005930': one, '000660': one }) })
   expect(await screen.findByText('차트를 그릴 자료가 부족합니다. 더 짧은 기간을 골라 보세요.')).toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: '1일' }))
-  expect(await screen.findByText('차트를 그릴 자료가 부족합니다.')).toBeInTheDocument()
+  expect(await screen.findByText('차트를 그릴 자료가 부족합니다. 다른 날짜를 골라 보세요.')).toBeInTheDocument()
 })
 
 it('이 기간에만 자료가 없는 경우와 모든 종목에 시세가 없는 경우를 구분한다', async () => {

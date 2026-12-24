@@ -34,9 +34,15 @@ export interface StockPriceHistory {
   series: StockPriceSeries[]
 }
 
+// 요청한 기준일(YYYY-MM-DD, 현재 기준이면 null)을 응답에 붙인 것.
+// 새 응답을 기다리며 이전 자료를 보여줄 때 어느 기준일의 자료인지 알 수 있다.
+export interface DatedPriceHistory extends StockPriceHistory {
+  baseDate: string | null
+}
+
 export const stockPricesKeys = {
   latest: ['stock-prices', 'latest'] as const,
-  history: (codes: string[], period: StockPricePeriod) => ['stock-prices', 'history', period, codes] as const,
+  history: (codes: string[], period: StockPricePeriod, baseDate: string | null) => ['stock-prices', 'history', period, baseDate, codes] as const,
 }
 
 // API가 받는 종목 코드 형식. 다른 코드를 섞어 보내면 요청 전체가 422가 된다.
@@ -44,10 +50,11 @@ export const isPriceCode = (code: string) => /^[0-9A-Z]{6,9}$/.test(code)
 
 export const stockPricesApi = {
   latest: () => httpClient<LatestStockPrices>('/stock-prices/latest'),
-  history: (codes: string[], period: StockPricePeriod) => {
+  history: async (codes: string[], period: StockPricePeriod, baseDate: string | null): Promise<DatedPriceHistory> => {
     const search = new URLSearchParams()
     for (const code of codes) search.append('codes', code)
     search.set('period', period)
-    return httpClient<StockPriceHistory>(`/stock-prices/history?${search}`)
+    if (baseDate !== null) search.set('base_date', baseDate)
+    return { ...(await httpClient<StockPriceHistory>(`/stock-prices/history?${search}`)), baseDate }
   },
 }

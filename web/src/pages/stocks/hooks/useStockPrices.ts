@@ -28,15 +28,17 @@ export function useLatestPrices() {
   })
 }
 
-// 기간별 시세. 자동 갱신은 1일과 1주만 한다.
-// 종목이나 기간을 바꾸면 새 응답이 올 때까지 이전 자료를 준다 (isPlaceholderData).
-export function usePriceHistory(codes: string[], period: StockPricePeriod, enabled: boolean) {
+// 기간별 시세. 자동 갱신은 현재 기준(baseDate가 null)의 1일과 1주만 한다.
+// 과거 기준일의 자료는 바뀌지 않는다고 보고 한 번 받으면 다시 부르지 않는다.
+// 종목, 기간, 기준일을 바꾸면 새 응답이 올 때까지 이전 자료를 준다 (isPlaceholderData).
+export function usePriceHistory(codes: string[], period: StockPricePeriod, baseDate: string | null, enabled: boolean) {
   const sorted = codes.toSorted() // 고른 순서만 다르면 같은 조회다.
   return useQuery({
-    queryKey: stockPricesKeys.history(sorted, period),
-    queryFn: () => stockPricesApi.history(sorted, period),
+    queryKey: stockPricesKeys.history(sorted, period, baseDate),
+    queryFn: () => stockPricesApi.history(sorted, period, baseDate),
     enabled,
     placeholderData: keepPreviousData,
-    ...refreshOptions(period === '1d' || period === '1w'),
+    ...refreshOptions(baseDate === null && (period === '1d' || period === '1w')),
+    ...(baseDate !== null && { staleTime: Infinity }),
   })
 }

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Query
 
 from app.routers.auth.dependencies import CurrentUserDep
 from app.routers.auth.schemas import ErrorResponse
+from app.routers.stock_prices.dependencies import BaseDateDep
 from app.routers.stock_prices.schemas import (
     LatestStockPrices,
     StockPriceCode,
@@ -39,6 +40,7 @@ async def get_latest_stock_prices(
     responses={404: {"model": ErrorResponse}},
 )
 async def get_stock_price_history(
+    # 401이 base_date의 422보다 먼저 나오도록 user를 맨 앞에 둔다.
     user: CurrentUserDep,
     service: StockPriceServiceDep,
     codes: Annotated[
@@ -46,5 +48,6 @@ async def get_stock_price_history(
         Query(min_length=1, max_length=4, description="종목 코드 1~4개"),
     ],
     period: Annotated[StockPricePeriod, Query(description="조회 기간")],
+    base_date: BaseDateDep,
 ) -> StockPriceHistory:
-    return await service.history(user, codes, period)
+    return await service.history(user, codes, period, base_date)

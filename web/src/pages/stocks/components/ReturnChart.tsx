@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties, type PointerEvent, t
 import { buildTicks, formatPoint, xRatio } from '../axis.ts'
 import { formatStart, isDrawable, returnRange, splitSegments, spreadLabels, type ChartData, type SeriesView } from '../chartModel.ts'
 import { formatAxis, formatChange, formatPercent, formatPrice, isFlat } from '../format.ts'
-import { formatDate, formatDateTime, formatDay, formatTime } from '../kst.ts'
+import { formatDate, formatDateTime, formatDay, formatTime, parseKstDate } from '../kst.ts'
 import { periodLabel, type ComparedStock } from '../types.ts'
 import { LineNo } from './parts.tsx'
 import styles from '../StocksPage.module.css'
@@ -31,7 +31,8 @@ export function ChartMessage({ role, children }: { role?: 'status' | 'alert'; ch
 }
 
 function chartSummary(chart: ChartData, stocks: ComparedStock[]): string {
-  const { period, times } = chart
+  const { period, baseDate, times } = chart
+  const base = baseDate === null ? '' : `기준일 ${formatDay(parseKstDate(baseDate))}, `
   const first = times[0]
   const last = times[times.length - 1]
   const range = period === '1d' ? `${formatDay(first)} ${formatTime(first)}부터 ${formatTime(last)}까지` : `${formatDate(first)}부터 ${formatDateTime(last)}까지`
@@ -43,7 +44,7 @@ function chartSummary(chart: ChartData, stocks: ComparedStock[]): string {
     const change = isFlat(s.change) ? '변동 없음' : `${formatPercent(s.change)} ${s.change > 0 ? '상승' : '하락'}`
     return `${head} ${change}${s.partial ? `, ${formatStart(s.firstAt!, period)}부터 수집` : ''}`
   })
-  return `${periodLabel(period)} 수익률 비교, ${range}. ${items.join(', ')}. 자세한 값은 아래 표에 있습니다.`
+  return `${base}${periodLabel(period)} 수익률 비교, ${range}. ${items.join(', ')}. 자세한 값은 아래 표에 있습니다.`
 }
 
 // 그려진 크기(px). 눈금 간격과 선 끝 번호 간격을 계산할 때 쓴다.
