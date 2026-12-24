@@ -178,8 +178,8 @@ def test_api_key_auth(client, db):
     again = db.api_keys.find_one({"_id": ObjectId(key["id"])})
     assert again["last_used_at"] == doc["last_used_at"]
 
-    # 키가 없으면 기존처럼 기본 사용자의 목록을 돌려준다.
-    assert client.get(WATCHLIST_URL).json() == []
+    # 키도 로그인도 없으면 목록을 주지 않는다.
+    assert client.get(WATCHLIST_URL).status_code == 401
 
     bad = client.get(WATCHLIST_URL, headers={"X-API-Key": "cs_live_wrong"})
     assert bad.status_code == 401

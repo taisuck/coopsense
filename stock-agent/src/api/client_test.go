@@ -32,28 +32,14 @@ func TestWatchlistStocks(t *testing.T) {
 	}
 }
 
-func TestWatchlistStocksWithoutAPIKey(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := r.Header["X-Api-Key"]; ok {
-			t.Error("api_key가 비어 있는데 X-API-Key 헤더를 보냈습니다")
-		}
-		w.Write([]byte(`[]`))
-	}))
-	defer srv.Close()
-
-	if _, err := New(srv.URL, "", time.Second).WatchlistStocks(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestWatchlistStocksHTTPError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
-		w.Write([]byte(`{"detail":"로그인이 필요합니다."}`))
+		w.Write([]byte(`{"detail":"유효하지 않은 API 키입니다."}`))
 	}))
 	defer srv.Close()
 
-	if _, err := New(srv.URL, "", time.Second).WatchlistStocks(context.Background()); err == nil {
+	if _, err := New(srv.URL, "wrong", time.Second).WatchlistStocks(context.Background()); err == nil {
 		t.Error("401 응답에 오류가 없습니다")
 	}
 }

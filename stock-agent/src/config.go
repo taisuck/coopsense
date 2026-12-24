@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -37,7 +38,7 @@ type Config struct {
 	API struct {
 		URL     string        `yaml:"url"` // 백엔드 기본 주소. 예: http://127.0.0.1:8000
 		Timeout time.Duration `yaml:"timeout"`
-		APIKey  string        `yaml:"api_key"` // 비어 있지 않으면 X-API-Key 헤더로 보낸다
+		APIKey  string        `yaml:"api_key"` // 관심 주식을 받아올 때 X-API-Key 헤더로 보낸다. watchlist:read 권한이 있어야 한다
 	} `yaml:"api"`
 
 	// VictoriaMetrics. 수집한 시세를 Prometheus import 엔드포인트로 보낸다.
@@ -99,6 +100,9 @@ func (c *Config) validate() error {
 	}
 	if c.API.Timeout <= 0 {
 		return errors.New("api.timeout은 0보다 커야 합니다")
+	}
+	if strings.TrimSpace(c.API.APIKey) == "" {
+		return errors.New("api.api_key는 반드시 있어야 합니다 (watchlist:read 권한이 있는 API 키)")
 	}
 	if c.VM.URL == "" {
 		return errors.New("vm.url은 반드시 있어야 합니다")

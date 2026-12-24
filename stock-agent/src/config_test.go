@@ -51,7 +51,7 @@ func TestLoadConfigLog(t *testing.T) {
 const validMarketYAML = "market: {open: \"09:00\", close: \"15:30\"}\ncollect: {interval: 30s}\n"
 
 // kisAPIYAML은 검사를 통과하는 kis, api 설정이다.
-const kisAPIYAML = "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {url: \"http://api\", timeout: 5s}\n"
+const kisAPIYAML = "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {url: \"http://api\", timeout: 5s, api_key: key}\n"
 
 // baseYAML은 검사를 통과하는 kis, api, vm 설정이다.
 const baseYAML = kisAPIYAML + "vm: {url: \"http://vm/api/v1/import/prometheus\", timeout: 5s}\n"
@@ -68,9 +68,9 @@ func TestLoadConfigInvalid(t *testing.T) {
 
 		"주기 없음": baseYAML + "market: {open: \"09:00\", close: \"15:30\"}\n",
 
-		"api url 없음": "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {timeout: 5s}\n" + validMarketYAML,
+		"api url 없음": "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {timeout: 5s, api_key: key}\n" + validMarketYAML,
 
-		"api timeout 없음": "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {url: \"http://api\"}\n" + validMarketYAML,
+		"api timeout 없음": "kis: {base_url: \"http://kis\", app_key: k, app_secret: s, timeout: 10s}\napi: {url: \"http://api\", api_key: key}\n" + validMarketYAML,
 
 		"vm url 없음": kisAPIYAML + "vm: {timeout: 5s}\n" + validMarketYAML,
 
@@ -81,6 +81,12 @@ func TestLoadConfigInvalid(t *testing.T) {
 	for name, body := range cases {
 		if _, err := LoadConfig(writeConfig(t, body)); err == nil {
 			t.Errorf("%s: 오류를 돌려주지 않았습니다", name)
+		}
+	}
+	for _, key := range []string{"", "api_key: \"\"", "api_key: \" \""} {
+		body := strings.Replace(baseYAML+validMarketYAML, "api_key: key", key, 1)
+		if _, err := LoadConfig(writeConfig(t, body)); err == nil || !strings.Contains(err.Error(), "api.api_key") {
+			t.Errorf("api_key 없음(%q): %v", key, err)
 		}
 	}
 	if _, err := LoadConfig(filepath.Join(t.TempDir(), "none.yml")); err == nil || !strings.Contains(err.Error(), "읽을 수 없습니다") {
