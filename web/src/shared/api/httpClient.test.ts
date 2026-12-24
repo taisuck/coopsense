@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { mockApi } from '../../test/mockApi.ts'
-import { HttpError, httpClient, toQuery } from './httpClient.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { mockApi, type MockHandler } from '../../test/mockApi.ts'
+import { HttpError, httpClient, onSessionExpired, toQuery } from './httpClient.ts'
 
 describe('httpClient', () => {
   it('기본 경로를 붙이고 쿠키를 함께 보낸다', async () => {
@@ -39,6 +39,25 @@ describe('httpClient', () => {
 
     mockApi({ 'GET /users/me': [401], 'POST /auth/refresh': [401] })
     await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('갱신해도 401일 때만 만료를 알리고, 듣기를 그만두면 알리지 않는다', async () => {
+    const listener = vi.fn()
+    const stop = onSessionExpired(listener)
+    const table: Record<string, MockHandler> = { 'GET /users/me': [401], 'GET /auth/x': [401], 'POST /auth/refresh': [503] }
+    mockApi(table)
+    await expect(httpClient('/users/me')).rejects.toThrow()
+    await expect(httpClient('/auth/x')).rejects.toThrow()
+    expect(listener).not.toHaveBeenCalled()
+    table['POST /auth/refresh'] = [200, {}] // 갱신은 됐지만 다시 보낸 요청도 401
+    await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+    expect(listener).toHaveBeenCalledTimes(1)
+    table['POST /auth/refresh'] = [401]
+    await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+    expect(listener).toHaveBeenCalledTimes(2)
+    stop()
+    await expect(httpClient('/users/me')).rejects.toThrow()
+    expect(listener).toHaveBeenCalledTimes(2)
   })
 
   it.each([

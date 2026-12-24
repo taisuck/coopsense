@@ -100,6 +100,10 @@ async function openAdd({ user }: App, query?: string) {
   if (query) await user.type(input, query)
   return input
 }
+const atLogin = async ({ router }: App) => {
+  expect(await screen.findByText('로그인이 만료되었습니다. 다시 로그인해 주세요.')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/login')
+}
 const historyCodes = ({ calls }: App) => calls.filter((c) => c.path === '/stock-prices/history').map((c) => c.url.searchParams.getAll('codes'))
 
 beforeEach(() => {
@@ -492,49 +496,41 @@ it('삭제를 기다리는 동안 옮긴 초점은 뺏지 않는다', async () =
   expect(period).toHaveFocus()
 })
 
-const EXPIRED = '로그인이 만료되었습니다. 다시 로그인해 주세요.'
-
-it.each(['GET /stocks', 'POST /watchlist/stocks', 'GET /stock-prices/latest'])('창이 열려 있을 때 %s가 401이면 창을 닫고 안내한다', async (key) => {
+it.each(['GET /stocks', 'POST /watchlist/stocks', 'GET /stock-prices/latest'])('추가 창이 열려 있을 때 %s가 401이면 창을 닫고 로그인 화면으로 보낸다', async (key) => {
   const app = open()
   await chart()
-  if (key === 'GET /stocks') app.table[key] = [401]
-  await openAdd(app)
-  if (key !== 'GET /stocks') {
-    await app.user.type(await search(), '009150')
+  app.table['GET /users/me'] = [401]
+  if (key === 'GET /stocks') {
+    app.table[key] = [401]
+    await app.user.click(addButton())
+  } else {
+    await openAdd(app, '009150')
     await option('삼성전기')
     app.table[key] = [401]
     if (key.startsWith('POST')) await app.user.keyboard('{ArrowDown}{Enter}')
     else await passMinute()
   }
+  await atLogin(app)
   await dialogGone()
-  expect(screen.getAllByRole('alert')).toHaveLength(1)
-  expect(screen.getByRole('alert')).toHaveTextContent(EXPIRED)
-  expect(addButton()).toHaveFocus()
-  await app.user.tab()
-  const login = screen.getByRole('button', { name: '다시 로그인' })
-  expect(login).toHaveFocus()
-  // 만료된 동안에는 창 대신 로그인으로 안내한다.
-  await app.user.click(addButton())
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(login).toHaveFocus()
-  expect(await chart()).toBeInTheDocument()
+  expect(document.body).not.toHaveClass('modal-open')
 })
 
-it('삭제와 되돌리기의 401도 로그인을 안내하고, 다시 로그인되어 있으면 안내를 거둔다', async () => {
+it('삭제와 되돌리기의 401도 로그인 화면으로 보낸다', async () => {
   const app = open()
   await chart()
-  app.table['DELETE /watchlist/stocks/035420'] = [401]
-  await app.user.click(await removeButton('NAVER'))
-  expect(await screen.findByRole('alert')).toHaveTextContent(EXPIRED)
-  expect(await box('NAVER')).toBeInTheDocument()
-  await passMinute()
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-
   await app.user.click(await removeButton('카카오'))
+  app.table['GET /users/me'] = [401]
   app.table['POST /watchlist/stocks'] = [401]
   await app.user.click(await undoButton())
-  expect(await screen.findByRole('alert')).toHaveTextContent(EXPIRED)
-  expect(await undoButton()).toBeInTheDocument()
+  await atLogin(app)
+  app.unmount()
+
+  const other = open()
+  await chart()
+  other.table['GET /users/me'] = [401]
+  other.table['DELETE /watchlist/stocks/035420'] = [401]
+  await other.user.click(await removeButton('NAVER'))
+  await atLogin(other)
 })
 
 it('창이 닫히거나 화면을 떠나면 visualViewport 듣기를 그만둔다', async () => {
@@ -695,56 +691,6 @@ it.each([
   expect(await undoButton()).toHaveAccessibleDescription(/NAVER/)
   expect(await box('삼성전기.*70,200원')).not.toBeChecked()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-})
-
-it.each([
-  ['최근 시세와 기간별 시세가 모두', ['GET /stock-prices/latest', 'GET /stock-prices/history']],
-  ['기간별 시세만', ['GET /stock-prices/history']],
-])('%s 401이 된 뒤 다시 로그인해 삭제에 성공하면 안내를 거두고 갱신을 이어 간다', async (_, expired) => {
-  const app = open()
-  await chart()
-  const keys = ['GET /stock-prices/latest', 'GET /stock-prices/history']
-  const working = keys.map((key) => app.table[key])
-  for (const key of expired) app.table[key] = [401]
-  await passMinute()
-  expect(await screen.findByRole('alert')).toHaveTextContent(EXPIRED)
-
-  keys.forEach((key, i) => (app.table[key] = working[i]))
-  await app.user.click(await removeButton('카카오'))
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-  const before = keys.map(app.count)
-  await passMinute()
-  await waitFor(() => expect(keys.map(app.count)).toEqual(before.map((n) => n + 1)))
-})
-
-it('401보다 먼저 시작한 요청이 늦게 성공해도 만료 안내를 유지한다', async () => {
-  const app = open()
-  await chart()
-  const remove = app.table['DELETE /watchlist/stocks/035420']
-  const releaseLatest = app.hold('GET /stock-prices/latest', true)
-  const releaseDelete = app.hold('DELETE /watchlist/stocks/035720')
-  act(() => void app.queryClient.refetchQueries({ queryKey: ['stock-prices', 'latest'] }))
-  await app.user.click(await removeButton('카카오'))
-  app.table['DELETE /watchlist/stocks/035420'] = [401]
-  await app.user.click(await removeButton('NAVER'))
-  expect(await screen.findByRole('alert')).toHaveTextContent(EXPIRED)
-  await passTime()
-  await releaseLatest()
-  await passTime()
-  expect(screen.getByRole('alert')).toHaveTextContent(EXPIRED)
-
-  // 늦게 성공한 삭제도 마찬가지다. 뒤이어 부르는 시세는 붙잡아 둔다.
-  const releaseNext = app.hold('GET /stock-prices/latest')
-  await releaseDelete()
-  await undoButton()
-  await passTime()
-  expect(screen.getByRole('alert')).toHaveTextContent(EXPIRED)
-
-  // 401 뒤에 시작한 요청이 성공하면 시세를 기다리지 않고 거둔다.
-  app.table['DELETE /watchlist/stocks/035420'] = remove
-  await app.user.click(await removeButton('NAVER'))
-  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
-  await releaseNext()
 })
 
 it('추가 창의 결과 영역 빈 곳을 눌러도 초점은 검색칸에 있다', async () => {

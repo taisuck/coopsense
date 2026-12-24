@@ -1,6 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
-import { HttpError } from '../../../shared/api/httpClient.ts'
 import { chatApi, chatKeys } from '../api/chatApi.ts'
 import { findMessage, mergeLatestPage, upsertMessages, type HistoryData } from '../model.ts'
 import type { ChatMessage, ChatMessagePage } from '../types.ts'
@@ -57,10 +56,10 @@ export function useChatHistory(onStatusChange?: (changes: StatusChange[]) => voi
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: (count, error) => !(error instanceof HttpError && error.status === 401) && count < 1,
+    retry: 1,
   })
 
-  // 최신 페이지를 다시 받아 합친다. 실패는 호출한 쪽이 정한다 (보통 조용히 무시, 401만 처리).
+  // 최신 페이지를 다시 받아 합친다. 실패는 호출한 쪽이 정한다 (보통 조용히 무시).
   const refreshLatest = useCallback(async () => {
     const fresh = await chatApi.list()
     apply((data) => mergeLatestPage(data, fresh))

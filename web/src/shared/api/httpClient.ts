@@ -40,6 +40,16 @@ function refreshTokens(): Promise<boolean> {
   return refreshing
 }
 
+// 토큰을 갱신해도 401이면 로그인이 만료된 것이다. 듣는 곳(AppLayout 등)에 알린다. 돌려주는 함수를 부르면 그만 듣는다.
+const expiryListeners = new Set<() => void>()
+
+export function onSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener)
+  return () => {
+    expiryListeners.delete(listener)
+  }
+}
+
 async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers)
   if (init.body !== undefined && !headers.has('Content-Type')) {
@@ -55,10 +65,10 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 // access 토큰이 만료되어 401이 오면 refresh 후 한 번 더 시도한다. (/auth/* 요청은 제외)
 // 응답 본문을 직접 읽어야 하는 요청(스트리밍 등)은 이 함수를 쓴다.
 export async function fetchWithRefresh(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await send(path, init)
-  if (response.status === 401 && !path.startsWith('/auth/') && (await refreshTokens())) {
-    return send(path, init)
-  }
+  let response = await send(path, init)
+  if (response.status !== 401 || path.startsWith('/auth/')) return response
+  if (await refreshTokens()) response = await send(path, init)
+  if (response.status === 401) expiryListeners.forEach((listener) => listener())
   return response
 }
 

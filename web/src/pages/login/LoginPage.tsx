@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { authApi } from '../../shared/api/authApi.ts'
 import { BrandLogo } from '../../shared/components/BrandLogo.tsx'
 import { GoogleLogo, Icon } from '../../shared/components/Icon.tsx'
@@ -6,9 +6,10 @@ import { ROUTES } from '../../shared/constants/routes.ts'
 import { useMe } from '../../shared/hooks/useMe.ts'
 import styles from './LoginPage.module.css'
 
-// Google 로그인 화면. 이미 로그인했으면 대시보드로 보낸다.
+// Google 로그인 화면. 이미 로그인했으면 대시보드로 보낸다. 쓰던 중에 만료되어 왔으면(state.expired) 이유를 알린다.
 export default function LoginPage() {
   const { data: me } = useMe()
+  const expired = (useLocation().state as { expired?: boolean } | null)?.expired === true
 
   if (me) {
     return <Navigate to={ROUTES.dashboard} replace />
@@ -33,6 +34,11 @@ export default function LoginPage() {
               <p>Google 계정으로 로그인하고 저장소에 대해 대화를 시작하세요. 이전 대화는 로그인하면 그대로 이어집니다.</p>
             </div>
             <div className={styles.actions}>
+              {expired && (
+                <div className="cs-notice is-error" role="alert">
+                  로그인이 만료되었습니다. 다시 로그인해 주세요.
+                </div>
+              )}
               <a className={styles.googleButton} href={authApi.googleLoginUrl}>
                 <GoogleLogo />
                 Google로 계속하기

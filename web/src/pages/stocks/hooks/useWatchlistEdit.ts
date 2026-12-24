@@ -4,8 +4,8 @@ import { stockPricesKeys } from '../api/stockPricesApi.ts'
 import { watchlistApi, watchlistKeys, type Stock } from '../api/watchlistApi.ts'
 import { hasStatus } from './useStockPrices.ts'
 
-// done 성공, exists 이미 등록됨(409), missing 없는 종목(404), expired 로그인 만료(401), busy 같은 종목을 요청 중
-export type EditResult = 'done' | 'exists' | 'missing' | 'expired' | 'failed' | 'busy'
+// done 성공, exists 이미 등록됨(409), missing 없는 종목(404), busy 같은 종목을 요청 중
+export type EditResult = 'done' | 'exists' | 'missing' | 'failed' | 'busy'
 
 // 되돌릴 수 있는 종목과 지우기 전의 자리
 interface Undo {
@@ -32,7 +32,6 @@ export const addErrorText = (stock: Stock, result: EditResult) =>
     : `${stock.name} 종목을 추가하지 못했습니다. 잠시 후 다시 시도해 주세요.`
 
 function resultOf(error: unknown): EditResult {
-  if (hasStatus(error, 401)) return 'expired'
   if (hasStatus(error, 404)) return 'missing'
   if (hasStatus(error, 409)) return 'exists'
   return 'failed'
@@ -49,9 +48,6 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
   const undoNow = useRef<Undo | null>(null)
   const [error, setError] = useState<EditError | null>(null)
   const [announcement, setAnnouncement] = useState('')
-  // 401 응답을 받은 시각과, 성공한 요청을 시작한 시각. 401 뒤에 시작한 요청이 성공해야 다시 로그인된 것이다.
-  const [expiredAt, setExpiredAt] = useState(0)
-  const [verifiedAt, setVerifiedAt] = useState(0)
 
   const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null)
   const gridRef = useRef<HTMLDivElement>(null)
@@ -92,7 +88,6 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
     if (running.current.has(code)) return 'busy'
     running.current.add(code)
     setBusy(new Set(running.current))
-    const startedAt = Date.now()
     const result = await request().then((): EditResult => 'done', resultOf)
     const ok = result === 'done' || result === settled
     // 바뀌기 전의 목록을 읽던 조회가 늦게 끝나 되돌려 놓지 않게 한다.
@@ -103,14 +98,7 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
     if (ok) {
       client.setQueryData<Stock[]>(watchlistKeys.list, (list) => list && patch(list))
       void client.invalidateQueries({ queryKey: watchlistKeys.list })
-      // 최근 시세와, 로그인 만료로 멈춘 기간별 시세를 다시 부른다.
-      void client.invalidateQueries({
-        queryKey: stockPricesKeys.all,
-        predicate: (q) => q.queryKey[1] === stockPricesKeys.latest[1] || hasStatus(q.state.error, 401),
-      })
-      setVerifiedAt((prev) => Math.max(prev, startedAt))
-    } else if (result === 'expired') {
-      setExpiredAt(Date.now())
+      void client.invalidateQueries({ queryKey: stockPricesKeys.latest })
     }
     running.current.delete(code)
     setBusy(new Set(running.current))
@@ -157,7 +145,6 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
       'missing',
       (list) => list.filter((s) => s.code !== code),
       (result) => {
-        if (result === 'expired') return
         if (result !== 'done' && result !== 'missing') {
           setError({ text: `${name} 종목을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.`, code, from: 'remove' })
           return
@@ -183,7 +170,6 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
     const { stock } = undo
     start()
     void sendAdd(stock, (result) => {
-      if (result === 'expired') return
       if (result === 'done' || result === 'exists') {
         setAnnouncement(`${stock.name} 종목을 목록 맨 뒤에 다시 추가했습니다.`)
         // 그사이 다른 종목을 지웠으면 안내는 그 종목의 것이다.
@@ -215,8 +201,6 @@ export function useWatchlistEdit(stocks: Stock[], { onAdd, onRemoved }: { onAdd:
     undo: undo?.stock ?? null,
     error: error?.text ?? null,
     announcement,
-    expiredAt,
-    verifiedAt,
     add,
     reportAdd,
     remove,

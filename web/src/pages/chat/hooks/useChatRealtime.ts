@@ -60,8 +60,6 @@ interface Options {
   // 접속(재접속 포함)할 때마다. 놓친 알림을 히스토리 재조회로 복구한다.
   onConnected: () => void
   onMessage: (message: ChatMessage) => void
-  // 접속 정보 발급이 401 (로그인 만료)
-  onUnauthorized: () => void
 }
 
 function parseEvent(payload: string): ChatMessage | null {
@@ -78,12 +76,12 @@ function parseEvent(payload: string): ChatMessage | null {
 }
 
 // 채팅 화면에 있는 동안만 MQTT에 접속한다. enabled가 false가 되거나 화면을 떠나면 연결을 닫는다.
-export function useChatRealtime({ enabled, onConnected, onMessage, onUnauthorized }: Options): RealtimeStatus {
+export function useChatRealtime({ enabled, onConnected, onMessage }: Options): RealtimeStatus {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<RealtimeStatus>('connecting')
-  const handlers = useRef({ onConnected, onMessage, onUnauthorized })
+  const handlers = useRef({ onConnected, onMessage })
   useEffect(() => {
-    handlers.current = { onConnected, onMessage, onUnauthorized }
+    handlers.current = { onConnected, onMessage }
   })
 
   useEffect(() => {
@@ -127,11 +125,6 @@ export function useChatRealtime({ enabled, onConnected, onMessage, onUnauthorize
           credentials = await chatApi.issueMqttCredentials()
         } catch (error) {
           if (disposed) return
-          if (error instanceof HttpError && error.status === 401) {
-            writeState(queryClient, { credentials: null })
-            handlers.current.onUnauthorized()
-            return
-          }
           if (error instanceof HttpError && error.status === 503) unusable = true
           scheduleRetry()
           return
@@ -189,7 +182,7 @@ export function useChatRealtime({ enabled, onConnected, onMessage, onUnauthorize
       clearTimeout(retryTimer)
       connection?.end()
       connection = null
-      // 접속 정보는 지우지 않는다 (화면에 다시 들어오면 그대로 쓴다). 다음 접속(화면 재진입, 로그인 회복)은 처음 접속 중 상태에서 시작한다.
+      // 접속 정보는 지우지 않는다 (화면에 다시 들어오면 그대로 쓴다). 다음 접속(화면 재진입)은 처음 접속 중 상태에서 시작한다.
       setStatus('connecting')
     }
   }, [enabled, queryClient])
