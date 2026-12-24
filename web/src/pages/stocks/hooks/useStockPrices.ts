@@ -28,7 +28,11 @@ export function useLatestPrices() {
   const client = useQueryClient()
   return useQuery({
     queryKey: stockPricesKeys.latest,
-    queryFn: stockPricesApi.latest,
+    // requestedAt: 요청을 시작한 시각. 늦게 온 응답인지 가릴 때 쓴다.
+    queryFn: async () => {
+      const requestedAt = Date.now()
+      return { ...(await stockPricesApi.latest()), requestedAt }
+    },
     ...refreshOptions(client, true),
   })
 }

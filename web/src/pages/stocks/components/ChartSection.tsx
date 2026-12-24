@@ -10,6 +10,8 @@ import styles from '../StocksPage.module.css'
 // 차트 자리에 무엇을 보여줄지. noQuotes는 관심 종목 전체에 시세가 없는 것이다.
 export type ChartStatus = 'unselected' | 'loading' | 'error' | 'expired' | 'noQuotes' | 'ready'
 
+const NO_QUOTES = '아직 수집되지 않는 종목이라 보여줄 시세가 없습니다.'
+
 interface Props {
   status: ChartStatus
   period: StockPricePeriod
@@ -59,7 +61,7 @@ export function ChartSection({ status, period, onPeriod, chart, stocks, stale, q
   if (drawable) {
     body = <ReturnChart chart={chart} stocks={stocks} />
   } else if (status === 'noQuotes') {
-    body = <ChartMessage>수집된 시세가 없습니다. 장 중에 수집되면 표시됩니다.</ChartMessage>
+    body = <ChartMessage>{NO_QUOTES}</ChartMessage>
   } else if (status === 'unselected') {
     body = <ChartMessage>위에서 관심 주식을 체크하세요</ChartMessage>
   } else if (status === 'expired') {
@@ -75,7 +77,7 @@ export function ChartSection({ status, period, onPeriod, chart, stocks, stale, q
     body = <ChartMessage role="status">차트를 불러오는 중입니다.</ChartMessage>
   } else if (views.every((s) => !s.firstAt)) {
     const none = stocks.every((s) => s.quote === 'none')
-    body = <ChartMessage>{none ? '수집된 시세가 없습니다. 장 중에 수집되면 표시됩니다.' : '이 기간에 수집된 자료가 없습니다.'}</ChartMessage>
+    body = <ChartMessage>{none ? NO_QUOTES : '이 기간에 수집된 자료가 없습니다.'}</ChartMessage>
   } else {
     body = <ChartMessage>차트를 그릴 자료가 부족합니다.{period !== '1d' && ' 더 짧은 기간을 골라 보세요.'}</ChartMessage>
   }
