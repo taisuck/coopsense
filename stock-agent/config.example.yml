@@ -23,7 +23,7 @@ log:
 api:
   url: "http://127.0.0.1:8000"
   timeout: 10s
-  api_key: ""
+  api_key: "발급받은-API-키" # 필수. watchlist:read 권한이 있는 API 키. 키 주인의 관심 주식을 수집한다.
 
 vm:
   url: "http://localhost:8428/api/v1/import/prometheus" # victoriametrics import 엔드포인트 전체 주소 (/api/v1/import/prometheus 까지)

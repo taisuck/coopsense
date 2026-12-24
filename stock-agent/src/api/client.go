@@ -30,7 +30,7 @@ type Client struct {
 }
 
 // New는 Client를 만든다. baseURL은 백엔드 기본 주소(예: http://127.0.0.1:8000)다.
-// apiKey가 비어 있지 않으면 요청마다 X-API-Key 헤더로 보낸다.
+// apiKey는 요청마다 X-API-Key 헤더로 보낸다.
 func New(baseURL, apiKey string, timeout time.Duration) *Client {
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
@@ -40,16 +40,14 @@ func New(baseURL, apiKey string, timeout time.Duration) *Client {
 }
 
 // WatchlistStocks는 관심 주식 목록을 받아온다.
-// 로그인하지 않은 요청이므로 백엔드는 기본 사용자의 목록을 돌려준다.
+// 백엔드는 API 키 주인의 목록을 돌려준다. 키가 없거나 잘못되었으면 401, 권한이 없으면 403이다.
 func (c *Client) WatchlistStocks(ctx context.Context) ([]Stock, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+watchlistPath, nil)
 	if err != nil {
 		return nil, fmt.Errorf("관심 주식 요청 생성 실패: %w", err)
 	}
 	req.Header.Set("accept", "application/json")
-	if c.apiKey != "" {
-		req.Header.Set("X-API-Key", c.apiKey)
-	}
+	req.Header.Set("X-API-Key", c.apiKey)
 
 	resp, err := c.http.Do(req)
 	if err != nil {

@@ -84,7 +84,7 @@ log:
 api: # coopsense 백엔드. 장이 열린 날 수집할 종목(관심 주식)을 받아온다.
   url: "http://127.0.0.1:8000" # 기본 주소. /api/v1/watchlist/stocks 를 붙여 호출한다.
   timeout: 10s
-  api_key: "" # 비어 있지 않으면 X-API-Key 헤더로 보낸다.
+  api_key: "발급받은-API-키" # 필수. watchlist:read 권한이 있는 API 키. 비어 있으면 실행되지 않는다. 키 주인의 관심 주식을 수집한다.
 
 vm:
   url: "http://localhost:8428/api/v1/import/prometheus" # victoriametrics import 엔드포인트 전체 주소 (/api/v1/import/prometheus 까지)

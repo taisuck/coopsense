@@ -319,13 +319,12 @@ it('관심 주식이 없으면 안내를 보여준다', async () => {
   expect(screen.getByText('위에서 관심 주식을 체크하세요')).toBeInTheDocument()
 })
 
-it('access 쿠키가 없으면 토큰을 먼저 갱신해 내 목록을 받는다', async () => {
-  // 쿠키가 없을 때 목록 API는 401이 아니라 기본 사용자의 목록을 준다.
+it('access 쿠키가 없으면 토큰을 갱신해 내 목록을 받는다', async () => {
   let loggedIn = true
   const mine = WATCHLIST.slice(0, 2)
   const { user, router, table } = open({
     'GET /users/me': () => (loggedIn ? [200, ME] : [401]),
-    'GET /watchlist/stocks': () => [200, loggedIn ? mine : [{ id: '9', name: '남의 종목', code: '999999' }]],
+    'GET /watchlist/stocks': () => (loggedIn ? [200, mine] : [401]),
     'GET /stock-prices/latest': () => (loggedIn ? latest() : [401]) as MockReply,
     'POST /auth/refresh': () => {
       loggedIn = true
@@ -336,25 +335,22 @@ it('access 쿠키가 없으면 토큰을 먼저 갱신해 내 목록을 받는�
   await user.click(screen.getByRole('link', { name: '대시보드' }))
   await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'))
   loggedIn = false
-  table['GET /watchlist/stocks'] = () => [200, loggedIn ? WATCHLIST.slice(0, 3) : [{ id: '9', name: '남의 종목', code: '999999' }]]
+  table['GET /watchlist/stocks'] = () => (loggedIn ? [200, WATCHLIST.slice(0, 3)] : [401])
   await act(() => router.navigate('/stocks'))
   expect(await box(/NAVER/)).toBeInTheDocument()
-  expect(screen.queryByText('남의 종목')).not.toBeInTheDocument()
 })
 
-it('토큰 갱신도 실패하면 관심 목록을 부르지 않고 로그인을 안내한다', async () => {
-  const { router, table, count, queryClient } = open()
+it('토큰 갱신도 실패하면 관심 목록 대신 로그인을 안내한다', async () => {
+  const { router, table, queryClient } = open()
   await chart()
   await act(() => router.navigate('/dashboard'))
   // 로그인 정보만 캐시에 남은 채 쿠키가 만료된 상태
   queryClient.removeQueries({ queryKey: ['watchlist'] })
   queryClient.removeQueries({ queryKey: ['stock-prices'] })
-  const before = count('/watchlist/stocks')
-  for (const key of ['GET /users/me', 'POST /auth/refresh', 'GET /stock-prices/latest', 'GET /stock-prices/history']) table[key] = [401]
+  for (const key of ['GET /users/me', 'GET /watchlist/stocks', 'POST /auth/refresh', 'GET /stock-prices/latest', 'GET /stock-prices/history']) table[key] = [401]
   await act(() => router.navigate('/stocks'))
   expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다.')
   await waitFor(() => expect(screen.queryByText(/불러오는 중/)).not.toBeInTheDocument())
-  expect(count('/watchlist/stocks')).toBe(before)
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
 })
 

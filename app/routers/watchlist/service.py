@@ -1,6 +1,5 @@
 from typing import Annotated
 
-from beanie import PydanticObjectId
 from fastapi import Depends
 
 from app.core.exceptions import ConflictError, NotFoundError
@@ -22,9 +21,10 @@ class WatchlistService:
         self.watchlist = watchlist
         self.stocks = stocks
 
-    async def list_stocks(self, user_id: PydanticObjectId) -> list[StockRead]:
+    async def list_stocks(self, user: User) -> list[StockRead]:
         """관심 주식 목록. id는 관심 주식 항목의 ID다."""
-        items = await self.watchlist.list_by_user(user_id)
+        assert user.id is not None
+        items = await self.watchlist.list_by_user(user.id)
         return [StockRead.model_validate(item) for item in items]
 
     async def add(self, user: User, code: str) -> None:

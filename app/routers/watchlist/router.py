@@ -1,8 +1,8 @@
 from typing import Annotated
 
-from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, Path, status
 
+from app.core.exceptions import UnauthorizedError
 from app.routers.api_keys.dependencies import optional_api_key_user
 from app.routers.auth.dependencies import CurrentUserDep, OptionalUserDep
 from app.routers.auth.models import User
@@ -16,9 +16,6 @@ router = APIRouter(
     tags=["watchlist"],
     responses={401: {"model": ErrorResponse}},
 )
-
-# 로그인하지 않고 관심 주식 목록을 요청하면 이 사용자의 목록을 돌려준다.
-DEFAULT_WATCHLIST_USER_ID = PydanticObjectId("6b13c744939482a011eebcbc")
 
 # stock-agent처럼 X-API-Key로 호출하면 키 주인의 목록을 돌려준다.
 ApiKeyUserDep = Annotated[User | None, Depends(optional_api_key_user("watchlist:read"))]
@@ -35,8 +32,9 @@ async def list_watchlist_stocks(
     key_user: ApiKeyUserDep, user: OptionalUserDep, service: WatchlistServiceDep
 ) -> list[StockRead]:
     owner = key_user or user
-    user_id = owner.id if owner is not None else DEFAULT_WATCHLIST_USER_ID
-    return await service.list_stocks(user_id)
+    if owner is None:
+        raise UnauthorizedError()
+    return await service.list_stocks(owner)
 
 
 @router.post(

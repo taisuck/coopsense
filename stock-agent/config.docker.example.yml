@@ -25,7 +25,7 @@ log:
 api: # coopsense 백엔드. compose 서비스 이름 api로 찾는다.
   url: "http://api:8000"
   timeout: 10s
-  api_key: "" # 관리자 화면에서 발급한 API 키 (X-API-Key)
+  api_key: "발급받은-API-키" # 필수. watchlist:read 권한이 있는 API 키. 키 주인의 관심 주식을 수집한다.
 
 vm: # 공용 VictoriaMetrics. 같은 서버라면 host.docker.internal을 쓴다.
   url: "http://host.docker.internal:8428/api/v1/import/prometheus"

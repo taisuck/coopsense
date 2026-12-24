@@ -49,6 +49,7 @@ def user(client, db):
     ("method", "url"),
     [
         ("get", STOCKS_URL),
+        ("get", WATCHLIST_URL),
         ("post", WATCHLIST_URL),
         ("delete", f"{WATCHLIST_URL}/005930"),
     ],
@@ -57,9 +58,6 @@ def test_requires_session(client, db, method, url):
     response = client.request(method, url, json={"code": "005930"})
     assert response.status_code == 401
     assert response.json() == {"detail": "로그인이 필요합니다."}
-
-
-DEFAULT_USER_ID = ObjectId("6b13c744939482a011eebcbc")
 
 
 def add_watchlist(db, user_id, code, name):
@@ -73,18 +71,8 @@ def add_watchlist(db, user_id, code, name):
     )
 
 
-def test_watchlist_without_session_returns_default_user(client, db):
-    add_watchlist(db, DEFAULT_USER_ID, "005930", "삼성전자")
-    add_watchlist(db, ObjectId(), "000660", "SK하이닉스")
-
-    response = client.get(WATCHLIST_URL)
-
-    assert response.status_code == 200
-    assert [s["code"] for s in response.json()] == ["005930"]
-
-
 def test_watchlist_with_session_returns_own_list(client, db, user):
-    add_watchlist(db, DEFAULT_USER_ID, "005930", "삼성전자")
+    add_watchlist(db, ObjectId(), "005930", "삼성전자")
     add_watchlist(db, user, "000660", "SK하이닉스")
 
     response = client.get(WATCHLIST_URL)
