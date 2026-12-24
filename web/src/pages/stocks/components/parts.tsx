@@ -28,7 +28,7 @@ export function LoadingBar({ width, height = 12 }: { width: number; height?: num
 
 export function RetryButton({ retrying, onRetry }: { retrying: boolean; onRetry: () => void }) {
   return (
-    <button type="button" className="cs-btn is-sm" disabled={retrying} onClick={onRetry}>
+    <button type="button" className="cs-btn" disabled={retrying} onClick={onRetry}>
       {retrying ? '불러오는 중' : '다시 시도'}
     </button>
   )
