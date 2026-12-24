@@ -233,21 +233,16 @@ it('오래된 종목에는 수집 시각을 덧붙이고, 전일 대비율만 �
   expect(card.closest('label')).not.toHaveTextContent('전일 대비')
 })
 
-it('토큰을 갱신해도 401이면 로그인을 안내하고 자동 갱신을 멈춘다', async () => {
-  const { user, table, router, count } = open()
+it('자동 갱신 중 로그인이 만료되면 로그인 화면으로 보내고 더 부르지 않는다', async () => {
+  const { table, router, count } = open()
   await chart()
-  table['GET /stock-prices/latest'] = [401]
-  table['GET /stock-prices/history'] = [401]
-  table['POST /auth/refresh'] = [401]
+  for (const key of ['GET /users/me', 'GET /stock-prices/latest', 'GET /stock-prices/history', 'POST /auth/refresh']) table[key] = [401]
   await passMinute()
   expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다. 다시 로그인해 주세요.')
+  expect(router.state.location.pathname).toBe('/login')
   const before = count('/stock-prices/latest')
   await passMinute()
   expect(count('/stock-prices/latest')).toBe(before)
-
-  table['GET /users/me'] = [401]
-  await user.click(screen.getByRole('button', { name: '다시 로그인' }))
-  await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
 })
 
 it.each(['503', '네트워크 오류'])('토큰 갱신이 일시 오류(%s)면 만료로 안내하지 않고 다음 60초에 다시 부른다', async (kind) => {
@@ -363,41 +358,6 @@ it('access 쿠키가 없으면 토큰을 갱신해 내 목록을 받는다', asy
   table['GET /watchlist/stocks'] = () => (loggedIn ? [200, WATCHLIST.slice(0, 3)] : [401])
   await act(() => router.navigate('/stocks'))
   expect(await box(/NAVER/)).toBeInTheDocument()
-})
-
-it('토큰 갱신도 실패하면 관심 목록 대신 로그인을 안내한다', async () => {
-  const { router, table, queryClient } = open()
-  await chart()
-  await act(() => router.navigate('/dashboard'))
-  // 로그인 정보만 캐시에 남은 채 쿠키가 만료된 상태
-  queryClient.removeQueries({ queryKey: ['watchlist'] })
-  queryClient.removeQueries({ queryKey: ['stock-prices'] })
-  for (const key of ['GET /users/me', 'GET /watchlist/stocks', 'POST /auth/refresh', 'GET /stock-prices/latest', 'GET /stock-prices/history']) table[key] = [401]
-  await act(() => router.navigate('/stocks'))
-  expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다.')
-  await waitFor(() => expect(screen.queryByText(/불러오는 중/)).not.toBeInTheDocument())
-  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-})
-
-it('갱신 중 로그인이 만료되어도 받은 차트와 표를 유지한다', async () => {
-  const { user, table, count } = open()
-  await chart()
-  for (const key of ['GET /stock-prices/latest', 'GET /stock-prices/history', 'POST /auth/refresh']) table[key] = [401]
-  await passMinute()
-  expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다.')
-  expect(lines(await chart(), '005930')).toHaveLength(1)
-  expect(row(/삼성전자/)).toHaveTextContent('70,200원▲ 10.00%')
-  expect(screen.queryByText(/불러오는 중/)).not.toBeInTheDocument()
-
-  // 체크를 풀어도 남은 종목의 차트는 그대로 있다.
-  await user.click(await box(/삼성전자/))
-  expect(lines(await chart(), '000660')).toHaveLength(1)
-  expect(lines(await chart(), '005930')).toHaveLength(0)
-  // 받지 않은 기간은 이전 차트로 대신하지 않는다.
-  const before = count('/stock-prices/history')
-  await user.click(screen.getByRole('button', { name: '1년' }))
-  expect(await screen.findByText('차트를 불러오지 못했습니다.')).toBeInTheDocument()
-  expect(count('/stock-prices/history')).toBe(before)
 })
 
 it.each([

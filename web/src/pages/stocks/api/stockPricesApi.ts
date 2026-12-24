@@ -35,7 +35,6 @@ export interface StockPriceHistory {
 }
 
 export const stockPricesKeys = {
-  all: ['stock-prices'] as const,
   latest: ['stock-prices', 'latest'] as const,
   history: (codes: string[], period: StockPricePeriod) => ['stock-prices', 'history', period, codes] as const,
 }

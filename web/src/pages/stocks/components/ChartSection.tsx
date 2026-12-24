@@ -8,7 +8,7 @@ import { ChartMessage, ReturnChart } from './ReturnChart.tsx'
 import styles from '../StocksPage.module.css'
 
 // 차트 자리에 무엇을 보여줄지. noQuotes는 관심 종목 전체에 시세가 없는 것이다.
-export type ChartStatus = 'unselected' | 'loading' | 'error' | 'expired' | 'noQuotes' | 'ready'
+export type ChartStatus = 'unselected' | 'loading' | 'error' | 'noQuotes' | 'ready'
 
 const NO_QUOTES = '아직 수집되지 않는 종목이라 보여줄 시세가 없습니다.'
 
@@ -64,8 +64,6 @@ export function ChartSection({ status, period, onPeriod, chart, stocks, stale, q
     body = <ChartMessage>{NO_QUOTES}</ChartMessage>
   } else if (status === 'unselected') {
     body = <ChartMessage>위에서 관심 주식을 체크하세요</ChartMessage>
-  } else if (status === 'expired') {
-    body = <ChartMessage>차트를 불러오지 못했습니다.</ChartMessage>
   } else if (status === 'error') {
     body = (
       <ChartMessage role={quietError ? undefined : 'alert'}>

@@ -10,6 +10,7 @@ describe('router', () => {
     const { router } = renderRoute('/dashboard')
     expect(await screen.findByRole('link', { name: /Google로 계속하기/ })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/login')
+    expect(screen.queryByText(/만료/)).not.toBeInTheDocument()
   })
 
   it('로그인했으면 첫 화면은 대시보드이고 상단에 내 정보가 보인다', async () => {
@@ -18,6 +19,19 @@ describe('router', () => {
     expect(await screen.findByRole('heading', { name: '대시보드' })).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/dashboard')
     expect(screen.getByText('me@example.com')).toBeInTheDocument()
+  })
+
+  it('쓰던 중에 로그인이 만료되면 어느 화면이든 로그인 화면으로 보내고 받아 둔 자료를 비운다', async () => {
+    const handlers: Record<string, MockHandler> = { 'GET /users/me': [200, ME], 'GET /api-keys': [200, []] }
+    mockApi(handlers)
+    const { router, queryClient } = renderRoute('/dashboard')
+    await screen.findByRole('heading', { name: '대시보드' })
+    queryClient.setQueryData(['private'], '자료')
+    for (const key of ['GET /users/me', 'GET /api-keys', 'POST /auth/refresh']) handlers[key] = [401]
+    await act(() => router.navigate('/settings/api-keys'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다. 다시 로그인해 주세요.')
+    expect(router.state.location.pathname).toBe('/login')
+    expect(queryClient.getQueryData(['private'])).toBeUndefined()
   })
 
   it('내 정보를 다시 확인할 때 토큰 갱신이 일시 오류면 로그인 화면으로 보내지 않고 보던 화면을 유지한다', async () => {

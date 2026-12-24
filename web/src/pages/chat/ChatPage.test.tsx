@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ME, mockApi, type MockHandler } from '../../test/mockApi.ts'
 import { renderRoute } from '../../test/renderRoute.tsx'
+import { DRAFT_KEY } from './hooks/useDraftRescue.ts'
 import type { MqttConnectionHandlers, MqttConnectOptions } from './mqtt/mqttClient.ts'
 import { useChatStore } from './stores/useChatStore.ts'
 import type { ChatMessage, MqttCredentials } from './types.ts'
@@ -26,6 +27,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   useChatStore.getState().reset()
+  sessionStorage.clear()
   vi.useRealTimers()
 })
 
@@ -243,23 +245,38 @@ it('네트워크 오류면 안내하고 접수됐는지 기록을 다시 확인�
   await waitFor(() => expect(historyCalls()).toHaveLength(2))
 })
 
-it('세션이 만료되어 401이 오면 다시 로그인을 안내하고 MQTT를 닫는다', async () => {
-  setup([msg(1)], { 'POST /chat/messages': [401, { detail: 'Not authenticated' }], 'POST /auth/refresh': [401] })
-  const { user, router } = renderRoute('/chat')
+it('로그인이 만료되면 로그인 화면으로 보내고, 다시 로그인하면 쓰던 질문을 되살린다', async () => {
+  const handlers: Record<string, MockHandler> = { 'POST /chat/messages': [401], 'POST /auth/refresh': [401] }
+  setup([msg(1)], handlers)
+  const { user, router, unmount } = renderRoute('/chat')
   await screen.findByText('질문 1')
   await waitFor(() => expect(mqtt.connections).toHaveLength(1))
-  await user.type(screen.getByLabelText('질문'), '질문')
+  await user.type(screen.getByLabelText('질문'), '쓰던 질문')
   await waitFor(() => expect(screen.getByRole('button', { name: '보내기' })).toBeEnabled())
-  await user.click(screen.getByRole('button', { name: '보내기' }))
-
-  expect(await screen.findByRole('alert')).toHaveTextContent('로그인이 만료되었습니다. 다시 로그인해 주세요.')
-  expect(latest().end).toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled()
-  // 테스트의 /users/me 캐시는 아직 로그인 상태라 로그인 화면이 대시보드로 다시 보낼 수 있어, 지나간 경로를 기록해 확인한다.
+  const connection = latest()
   const visited: string[] = []
   router.subscribe((state) => visited.push(state.location.pathname))
-  await user.click(screen.getByRole('button', { name: '다시 로그인' }))
+  await user.click(screen.getByRole('button', { name: '보내기' }))
   await waitFor(() => expect(visited).toContain('/login'))
+  expect(connection.end).toHaveBeenCalled()
+
+  // 구글 로그인을 거치면 페이지가 새로 열려 스토어가 비워진다.
+  unmount()
+  useChatStore.getState().reset()
+  setup([msg(1)])
+  const again = renderRoute('/chat')
+  await waitFor(() => expect(screen.getByLabelText('질문')).toHaveValue('쓰던 질문'))
+  expect(sessionStorage).toHaveLength(0)
+  again.unmount()
+})
+
+it('다른 사용자가 로그인하면 앞 사용자가 쓰던 질문을 보이지 않고 지운다', async () => {
+  sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ userId: 'other', draft: '남의 질문' }))
+  setup([msg(1)])
+  renderRoute('/chat')
+  await screen.findByText('질문 1')
+  expect(screen.getByLabelText('질문')).toHaveValue('')
+  expect(sessionStorage).toHaveLength(0)
 })
 
 it('2,000자까지는 보낼 수 있고 넘으면 자르지 않고 보내기만 막는다', async () => {

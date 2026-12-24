@@ -9,6 +9,7 @@ import { HistoryTop } from './components/HistoryTop.tsx'
 import { MessageTurn, SendingTurn } from './components/MessageTurn.tsx'
 import { useChatHistory, type StatusChange } from './hooks/useChatHistory.ts'
 import { useChatRealtime } from './hooks/useChatRealtime.ts'
+import { useDraftRescue } from './hooks/useDraftRescue.ts'
 import { answerElementId, flattenHistory, formatDayLabel, isFinished, isPending, localDayKey } from './model.ts'
 import { useChatStore } from './stores/useChatStore.ts'
 import type { ChatMessage, ChatMessageStatus } from './types.ts'
@@ -23,10 +24,6 @@ const SKELETON_DELAY_MS = 400
 const NEAR_BOTTOM_PX = 80
 const AUTO_LOAD_TOP_PX = 200
 
-function isUnauthorized(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 401
-}
-
 const STATUS_ANNOUNCEMENT: Partial<Record<ChatMessageStatus, string>> = {
   processing: '답변을 작성하고 있습니다.',
   completed: '답변이 도착했습니다.',
@@ -34,14 +31,15 @@ const STATUS_ANNOUNCEMENT: Partial<Record<ChatMessageStatus, string>> = {
 }
 
 // 채팅 화면 (docs/ui/49-mqtt-async-chat.md). 사용자별 단일 대화.
+// 로그인이 만료되면 AppLayout이 로그인 화면으로 보내므로 여기서는 401을 따로 안내하지 않는다.
 // 질문은 POST /chat/messages로 접수하고, 답변은 MQTT 알림 또는 히스토리 재조회로 한 번에 받는다.
 export default function ChatPage() {
   const draft = useChatStore((s) => s.draft)
   const setDraft = useChatStore((s) => s.setDraft)
+  useDraftRescue()
 
   const [sending, setSending] = useState<string | null>(null)
   const [notice, setNotice] = useState<NoticeKind | null>(null)
-  const [unauthorized, setUnauthorized] = useState(false)
   const [announcement, setAnnouncement] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const [newAnswerId, setNewAnswerId] = useState<string | null>(null)
@@ -69,18 +67,11 @@ export default function ChatPage() {
   const messages = flattenHistory(history.data)
   const loaded = history.data !== undefined
   const hasPending = sending !== null || messages.some(isPending)
-  // 어느 요청이든 401(토큰 갱신 실패)이면 세션 만료
-  const sessionExpired = unauthorized || isUnauthorized(history.error)
-  const active = loaded && !sessionExpired
 
-  const expireSession = useCallback(() => setUnauthorized(true), [])
-
-  // 최신 페이지 조용한 재조회. 실패는 보이지 않고 다음 주기에 다시 한다. 401만 처리한다.
+  // 최신 페이지 조용한 재조회. 실패는 보이지 않고 다음 주기에 다시 한다.
   const refresh = useCallback(() => {
-    refreshLatest().catch((error: unknown) => {
-      if (isUnauthorized(error)) expireSession()
-    })
-  }, [refreshLatest, expireSession])
+    refreshLatest().catch(() => {})
+  }, [refreshLatest])
 
   const onRealtimeMessage = useCallback(
     (message: ChatMessage) => {
@@ -91,7 +82,7 @@ export default function ChatPage() {
     [knows, upsert, refresh],
   )
 
-  const realtime = useChatRealtime({ enabled: active, onConnected: refresh, onMessage: onRealtimeMessage, onUnauthorized: expireSession })
+  const realtime = useChatRealtime({ enabled: loaded, onConnected: refresh, onMessage: onRealtimeMessage })
   const realtimeDown = realtime === 'reconnecting' || realtime === 'off'
 
   // 다른 화면에 다녀와 캐시가 남아 있으면 그것을 먼저 보이고 뒤에서 최신 페이지를 다시 받는다.
@@ -109,17 +100,17 @@ export default function ChatPage() {
 
   // 페이지가 다시 보이면 최신 페이지를 다시 받는다.
   useEffect(() => {
-    if (!active) return
+    if (!loaded) return
     const onVisible = () => {
       if (document.visibilityState === 'visible') refresh()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [active, refresh])
+  }, [loaded, refresh])
 
   // 보조 폴링: 미완료 질문이 있을 때만 30초마다. 연결이 정상이어도 알림은 유실될 수 있으므로
   // (예: 브로커는 권한 없는 발행을 오류 없이 버린다) 실시간 연결 상태와 관계없이 확인한다.
-  const shouldPoll = active && hasPending
+  const shouldPoll = loaded && hasPending
   useEffect(() => {
     if (!shouldPoll) return
     const timer = setInterval(refresh, POLL_INTERVAL_MS)
@@ -148,7 +139,6 @@ export default function ChatPage() {
     const el = scrollRef.current
     if (el) restoreFromBottom.current = el.scrollHeight - el.scrollTop
     void fetchNextPage().then((result) => {
-      if (isUnauthorized(result.error)) expireSession()
       const pages = result.data?.pages
       if (!result.isError && pages) setAnnouncement(`이전 기록 ${pages[pages.length - 1].items.length}건을 불러왔습니다.`)
     })
@@ -209,12 +199,10 @@ export default function ChatPage() {
       setAnnouncement('질문을 보냈습니다. 답변을 기다리는 중입니다.')
     } catch (error) {
       const status = error instanceof HttpError ? error.status : 0
-      if (status === 401) expireSession()
-      else if (status === 409) {
+      if (status === 401) return
+      if (status === 409) {
         // 화면이 모르는 미완료 질문(다른 탭 등)이 있다. 기록을 다시 받아 보여 준 뒤 안내한다.
-        await refreshLatest().catch((e: unknown) => {
-          if (isUnauthorized(e)) expireSession()
-        })
+        await refreshLatest().catch(() => {})
         setNotice('conflict')
       } else if (status === 422 || status === 400) setNotice('invalid')
       else if (status === 503) setNotice('busy')
@@ -229,20 +217,18 @@ export default function ChatPage() {
   }
 
   const onSubmit = () => {
-    if (!active || hasPending) return
+    if (!loaded || hasPending) return
     void send(draft.trim(), true)
   }
   const onRetry = (question: string) => {
-    if (!active || hasPending) return
+    if (!loaded || hasPending) return
     void send(question, false)
   }
 
-  const retryDisabled = hasPending || sessionExpired
-  const firstLoadFailed = !loaded && history.isError && !isUnauthorized(history.error)
+  const firstLoadFailed = !loaded && history.isError
 
   // 409 안내는 미완료 질문이 끝나면(완료·실패 반영) 보이지 않는다.
-  const visibleNotice = notice === 'conflict' && !hasPending ? null : notice
-  const shownNotice: NoticeKind | null = sessionExpired ? 'session' : visibleNotice
+  const shownNotice = notice === 'conflict' && !hasPending ? null : notice
   // 날짜가 바뀌는 첫 턴 위에 구분선을 넣는다.
   const rows = messages.map((m, i) => ({ message: m, divider: i === 0 || localDayKey(m.created_at) !== localDayKey(messages[i - 1].created_at) }))
 
@@ -250,7 +236,7 @@ export default function ChatPage() {
     <main className={`cs-main ${styles.main}`}>
       <header className={styles.header}>
         <h1 className={styles.title}>대화</h1>
-        <ConnectionBadge status={active ? realtime : 'connecting'} />
+        <ConnectionBadge status={loaded ? realtime : 'connecting'} />
       </header>
 
       <section ref={scrollRef} className={styles.scroll} aria-label="대화 기록" onScroll={onScroll}>
@@ -313,9 +299,9 @@ export default function ChatPage() {
                       <MessageTurn
                         message={m}
                         now={now}
-                        retryDisabled={retryDisabled}
+                        retryDisabled={hasPending}
                         onRetry={onRetry}
-                        realtimeDown={realtimeDown && active}
+                        realtimeDown={realtimeDown && loaded}
                         onCheckNow={refresh}
                       />
                     </li>
@@ -346,7 +332,7 @@ export default function ChatPage() {
       <div className={styles.composerArea}>
         <div className={styles.column} style={{ gap: 10 }}>
           {shownNotice && <ComposerNotice kind={shownNotice} />}
-          <Composer draft={draft} onDraftChange={setDraft} onSubmit={onSubmit} blocked={!active || sending !== null} waiting={hasPending} />
+          <Composer draft={draft} onDraftChange={setDraft} onSubmit={onSubmit} blocked={!loaded || sending !== null} waiting={hasPending} />
         </div>
       </div>
     </main>

@@ -1,8 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Icon } from '../../shared/components/Icon.tsx'
-import { ROUTES } from '../../shared/constants/routes.ts'
 import { isPriceCode, type StockPricePeriod } from './api/stockPricesApi.ts'
 import { watchlistApi, watchlistKeys, type Stock } from './api/watchlistApi.ts'
 import { buildChart } from './chartModel.ts'
@@ -25,10 +23,9 @@ interface Selection {
   by: 'fallback' | 'auto' | 'user'
 }
 
-// 주식 화면. 관심 주식을 체크하면 차트에서 수익률을 겹쳐 비교한다.
+// 주식 화면. 로그인이 만료되면 AppLayout이 로그인 화면으로 보내므로 401을 따로 안내하지 않는다.
+// 관심 주식을 체크하면 차트에서 수익률을 겹쳐 비교한다.
 export default function StocksPage() {
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const [selection, setSelection] = useState<Selection | null>(null)
   const [period, setPeriod] = useState<StockPricePeriod>(DEFAULT_PERIOD)
   const [limitHit, setLimitHit] = useState(false)
@@ -43,13 +40,11 @@ export default function StocksPage() {
   const [addOpen, setAddOpen] = useState(false)
   const [addSession, setAddSession] = useState(0)
   const openSession = useRef<number | null>(null)
-  const loginRef = useRef<HTMLButtonElement>(null)
 
   const watchlist = useQuery({
     queryKey: watchlistKeys.list,
     queryFn: watchlistApi.list,
-    // 로그인이 만료된 것이면 다시 불러도 같으므로 바로 안내한다.
-    retry: (count, error) => !hasStatus(error, 401) && count < 1,
+    retry: 1,
   })
   const latest = useLatestPrices()
   // 전체 종목은 추가 창을 처음 열 때 불러와 새로 고칠 때까지 다시 쓴다.
@@ -99,15 +94,9 @@ export default function StocksPage() {
 
   const checked = (selection?.codes ?? []).filter((code) => stocks.some((s) => s.code === code))
   const requested = checked.filter(isPriceCode)
-  const latestExpired = hasStatus(latest.error, 401)
-  const historyEnabled = requested.length > 0 && !latestExpired
+  const historyEnabled = requested.length > 0
   const history = usePriceHistory(requested, period, historyEnabled)
 
-  // 추가·삭제나 전체 종목 조회의 401. 그 뒤에 시작한 요청이 성공했으면 다른 탭에서 다시 로그인한 것이다.
-  const editExpiredAt = Math.max(edit.expiredAt, hasStatus(allStocks.error, 401) ? allStocks.errorUpdatedAt : 0)
-  const editExpired = editExpiredAt > 0 && Math.max(edit.verifiedAt, latest.data?.requestedAt ?? 0) <= editExpiredAt
-  const expired = latestExpired || editExpired || hasStatus(history.error, 401) || hasStatus(watchlist.error, 401)
-  if (expired && addOpen) setAddOpen(false)
   const hasHistory = history.data !== undefined && !history.isPlaceholderData
   const notFound = hasStatus(history.error, 404)
   const recovering = notFound && !recovered
@@ -144,11 +133,6 @@ export default function StocksPage() {
   }, [addOpen, addSession])
 
   const openAdd = () => {
-    // 로그인이 만료되었으면 추가할 수 없으므로 "다시 로그인"으로 안내한다.
-    if (expired) {
-      loginRef.current?.focus()
-      return
-    }
     // 창을 닫을 때 돌아올 곳. Safari는 버튼을 눌러도 초점을 주지 않는다.
     edit.addButtonRef.current?.focus()
     setAddSession((n) => n + 1)
@@ -184,11 +168,6 @@ export default function StocksPage() {
     setRetrying(false)
   }
 
-  const login = () => {
-    queryClient.clear()
-    navigate(ROUTES.login, { replace: true })
-  }
-
   const quoteOf = (code: string): Quote => {
     if (!latest.data) return latestFailed ? 'error' : 'loading'
     const quote = quotes.get(code)
@@ -196,13 +175,12 @@ export default function StocksPage() {
     return quote.price !== null ? quote : 'none'
   }
 
-  // 로그인이 만료되면 조회는 멈추지만 이미 받은 차트는 유지한다. 새 응답이 올 수 없으므로 다른 기간의 차트는 남기지 않는다.
-  const canDraw = requested.length > 0 && !historyFailed && (!expired || history.data?.period === period)
+  const canDraw = requested.length > 0 && !historyFailed
   const chart = canDraw && history.data ? buildChart(history.data, checked) : null
   const seriesOf = (code: string): SeriesState => {
     const series = chart?.series.get(code)
     if (series) return series
-    return historyFailed || expired || !isPriceCode(code) ? 'error' : 'loading'
+    return historyFailed || !isPriceCode(code) ? 'error' : 'loading'
   }
   const compared: ComparedStock[] = checked.map((code, i) => ({
     code,
@@ -215,14 +193,13 @@ export default function StocksPage() {
 
   const undecided = watchlist.isPending || (stocks.length > 0 && selection === null)
   let chartStatus: ChartStatus = 'ready'
-  if (expired && !hasHistory) chartStatus = 'expired'
-  else if (latest.data && stocks.length > 0 && stocks.every((s) => quoteOf(s.code) === 'none')) chartStatus = 'noQuotes'
+  if (latest.data && stocks.length > 0 && stocks.every((s) => quoteOf(s.code) === 'none')) chartStatus = 'noQuotes'
   else if (undecided) chartStatus = 'loading'
   else if (checked.length === 0) chartStatus = 'unselected'
   else if (requested.length === 0) chartStatus = 'noQuotes'
   else if (historyFailed) chartStatus = 'error'
   else if (!history.data) chartStatus = 'loading'
-  const stale = historyEnabled && !expired && history.isPlaceholderData && !historyFailed
+  const stale = historyEnabled && history.isPlaceholderData && !historyFailed
 
   // 갱신에 실패해 그대로 보여주는 값의 기준 시각
   const keptTime = latestRefreshFailed ? latest.data?.as_of : historyRefreshFailed ? history.data?.times.at(-1) : null
@@ -252,14 +229,7 @@ export default function StocksPage() {
           </button>
         </div>
 
-        {expired ? (
-          <div className={`cs-notice is-error ${styles.notice}`} role="alert">
-            <span>로그인이 만료되었습니다. 다시 로그인해 주세요.</span>
-            <button ref={loginRef} type="button" className="cs-btn is-sm is-dark" onClick={login}>
-              다시 로그인
-            </button>
-          </div>
-        ) : latestFailed ? (
+        {latestFailed ? (
           <div className={`cs-notice is-error ${styles.notice}`} role="alert">
             <span>시세를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</span>
             <RetryButton retrying={retrying} onRetry={retry} />
@@ -288,7 +258,7 @@ export default function StocksPage() {
         </p>
 
         {watchlist.isPending && <p className="cs-muted">관심 주식을 불러오는 중입니다.</p>}
-        {watchlist.isError && !watchlist.data && !expired && (
+        {watchlist.isError && !watchlist.data && (
           <div className={`cs-notice is-error ${styles.notice}`} role="alert">
             <span>관심 주식을 불러오지 못했습니다. {watchlist.error.message}</span>
             <RetryButton retrying={watchlist.isFetching} onRetry={() => void watchlist.refetch()} />

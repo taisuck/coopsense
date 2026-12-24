@@ -7,7 +7,7 @@ interface Props {
   draft: string
   onDraftChange: (draft: string) => void
   onSubmit: () => void
-  // 보내기를 막는 이유가 있는지 (첫 로딩, 세션 만료, 보내는 중). 글 길이는 여기서 판단한다.
+  // 보내기를 막는 이유가 있는지 (첫 로딩, 보내는 중). 글 길이는 여기서 판단한다.
   blocked: boolean
   // 미완료 질문이 있음
   waiting: boolean
