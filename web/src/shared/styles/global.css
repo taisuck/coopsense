@@ -72,6 +72,7 @@ a:hover {
 }
 
 .cs-logo-pill {
+  flex: none;
   height: 60px;
   box-sizing: border-box;
   padding: 0 22px 0 16px;
@@ -84,6 +85,7 @@ a:hover {
 }
 
 .cs-top-actions {
+  min-width: 0;
   margin-left: auto;
   position: relative;
   height: 60px;
@@ -97,6 +99,7 @@ a:hover {
 }
 
 .cs-divider-v {
+  flex: none;
   width: 1px;
   height: 28px;
   background: var(--cs-line);
@@ -128,6 +131,7 @@ a:hover {
 }
 
 .cs-profile-btn {
+  min-width: 0;
   height: 48px;
   display: flex;
   align-items: center;
@@ -143,6 +147,16 @@ a:hover {
 }
 .cs-profile-btn:hover {
   background: var(--cs-surface-soft);
+}
+.cs-profile-btn > svg {
+  flex: none;
+}
+/* 자리가 모자라면 긴 이름과 이메일을 줄인다. 전체 값은 프로필 메뉴 안에 보인다. */
+.cs-profile-btn .cs-profile-name,
+.cs-profile-btn .cs-profile-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cs-profile-text {
@@ -185,6 +199,7 @@ a:hover {
   padding: 10px 12px 12px;
   border-bottom: 1px solid var(--cs-line);
   margin-bottom: 4px;
+  overflow-wrap: anywhere;
 }
 .cs-menu-item {
   display: flex;
@@ -215,6 +230,26 @@ a:hover {
   height: 1px;
   background: var(--cs-line);
   margin: 4px 6px;
+}
+
+/* 휴대폰: 이름과 이메일은 프로필 메뉴 안에서만 보여준다. */
+@media (max-width: 640px) {
+  .cs-topbar {
+    gap: 8px;
+  }
+  .cs-logo-pill {
+    padding: 0 16px 0 12px;
+  }
+  .cs-top-actions {
+    gap: 4px;
+  }
+  .cs-profile-btn {
+    gap: 4px;
+    padding-right: 8px;
+  }
+  .cs-profile-btn .cs-profile-text {
+    display: none;
+  }
 }
 
 .cs-avatar {
