@@ -170,6 +170,8 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 - 폐기는 삭제가 아니라 `status`를 `revoked`로 바꾼다. 회원을 삭제하면 키 문서도 함께 지운다.
 - 키 주인이 비활성화(`disabled`)되면 키도 쓸 수 없다.
 - 한 사용자의 활성 키는 최대 20개다.
+- `stocks:read`만 있는 키도 MCP로 키 주인의 관심 종목 목록과 시세를 볼 수 있다 (#91). `watchlist:read`는 `GET /watchlist/stocks`에만 필요하다.
+- `rate_limit.per_minute`는 MCP 도구 호출에만 적용한다 (#91). 횟수는 DB가 아니라 API 메모리에서 센다. 자세한 내용은 `docs/mcp.md` 7장.
 
 ## chat_messages
 

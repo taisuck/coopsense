@@ -18,6 +18,7 @@ from pydantic import BaseModel, FiniteFloat, ValidationError
 from app.core.config import settings
 from app.core.exceptions import ServiceUnavailableError
 from app.core.logger import KST
+from app.routers.stock_prices.summary import Summary, merge
 
 logger = logging.getLogger(__name__)
 
@@ -226,12 +227,13 @@ class StockPriceRepository:
         """코드별 {칸의 끝 시각(유닉스 초): 칸}. 표본이 없는 칸은 들어 있지 않다."""
         seconds = int(step.total_seconds())
         selection = f"kr_stock_price{_selector(codes)}[{seconds}s]"
-        prices, times = await run_all(
+        found = await run_all(
             *(
                 self._query_range(f"{func}({selection})", start, end, seconds)
                 for func in ("last_over_time", "tlast_over_time")
             )
         )
+        prices, times = ({_key(k): v for k, v in series} for series in found)
         cells: dict[str, dict[int, Cell]] = {}
         # 한쪽 조회에만 있는 칸은 두 호출 사이에 새 표본이 들어온 것이므로 버린다.
         for key in prices.keys() & times.keys():
@@ -242,6 +244,59 @@ class StockPriceRepository:
                 if t not in by_time or by_time[t].collected_at < cell.collected_at:
                     by_time[t] = cell
         return cells
+
+    async def summaries(
+        self, codes: Sequence[str], start: datetime, end: datetime, step: timedelta
+    ) -> dict[str, dict[int, Summary]]:
+        """코드별 {칸의 끝 시각(유닉스 초): 칸의 요약}. 표본이 없는 칸은 없다."""
+        seconds = int(step.total_seconds())
+        selection = f"kr_stock_price{_selector(codes)}[{seconds}s]"
+        functions = {
+            "first": "first_over_time",
+            "first_at": "tfirst_over_time",
+            "last": "last_over_time",
+            "last_at": "tlast_over_time",
+            "high": "max_over_time",
+            "low": "min_over_time",
+        }
+        query = ", ".join(
+            f'label_set({func}({selection}), "stat", "{stat}")'
+            for stat, func in functions.items()
+        )
+        stats: dict[tuple[SeriesKey, int], dict[str, float]] = {}
+        for labels, points in await self._query_range(
+            f"union({query})", start, end, seconds, "stat"
+        ):
+            for t, value in points.items():
+                stats.setdefault((_key(labels), t), {})[labels["stat"]] = value
+
+        cells: dict[str, dict[int, Summary]] = {}
+        for ((code, _), t), stat in stats.items():
+            if not functions.keys() <= stat.keys():
+                continue
+            first, last = stat["first"], stat["last"]
+            cell = Summary(
+                first=first,
+                first_at=_to_datetime(stat["first_at"]),
+                last=last,
+                last_at=_to_datetime(stat["last_at"]),
+                # 계산하는 사이에 새 표본이 들어와도 시작과 끝이 범위를 벗어나지 않게 한다.
+                high=max(stat["high"], first, last),
+                low=min(stat["low"], first, last),
+            )
+            by_time = cells.setdefault(code, {})
+            # 이름이 다른 같은 코드의 시계열은 합친다.
+            by_time[t] = merge(by_time[t], cell) if t in by_time else cell
+        return cells
+
+    async def codes_with_data(self, codes: Sequence[str], until: datetime) -> set[str]:
+        """until까지 10일 안에 표본이 있는 종목"""
+        result = await self._query(
+            f"sum(count_over_time(kr_stock_price{_selector(codes)}[10d])) by (code)",
+            until,
+            "code",
+        )
+        return {labels["code"] for labels, count in result if count > 0}
 
     async def stats(
         self,
@@ -293,9 +348,17 @@ class StockPriceRepository:
         return [(s.metric, s.value[1]) for s in result if math.isfinite(s.value[1])]
 
     async def _query_range(
-        self, query: str, start: datetime, end: datetime, step_seconds: int
-    ) -> dict[SeriesKey, dict[int, float]]:
-        """범위 조회. 시계열별 {지점 시각(유닉스 초): 값}"""
+        self,
+        query: str,
+        start: datetime,
+        end: datetime,
+        step_seconds: int,
+        *labels: str,
+    ) -> list[tuple[dict[str, str], dict[int, float]]]:
+        """범위 조회. (라벨, {지점 시각(유닉스 초): 값}) 목록
+
+        labels는 code 외에 시계열마다 꼭 있어야 하는 라벨이다.
+        """
         result = await self._post(
             "query_range",
             {
@@ -305,12 +368,12 @@ class StockPriceRepository:
                 "step": f"{step_seconds}s",
             },
             RangeSeries,
-            ("code",),
+            ("code", *labels),
         )
-        return {
-            _key(s.metric): {round(t): v for t, v in s.values if math.isfinite(v)}
+        return [
+            (s.metric, {round(t): v for t, v in s.values if math.isfinite(v)})
             for s in result
-        }
+        ]
 
     async def _post[S: (InstantSeries, RangeSeries)](
         self, path: str, data: dict[str, str], series: type[S], labels: Sequence[str]

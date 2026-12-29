@@ -27,6 +27,8 @@ from app.routers.api_keys.router import router as api_keys_router
 from app.routers.auth.router import router as auth_router
 from app.routers.chat.lifecycle import start_chat, stop_chat
 from app.routers.chat.router import router as chat_router
+from app.routers.mcp.router import router as mcp_router
+from app.routers.mcp.server import mcp_lifespan
 from app.routers.stock_prices.router import router as stock_prices_router
 from app.routers.stocks.router import router as stocks_router
 from app.routers.users.router import router as users_router
@@ -51,12 +53,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     client = await init_db()
     # 채팅 워커와 MQTT 발송기. 브로커에 접속하지 못해도 앱은 뜬다.
     await start_chat()
-    logger.info(
-        "coopsense API 시작 (log_level=%s, log_dir=%s)",
-        settings.log_level,
-        settings.log_dir,
-    )
-    yield
+    async with mcp_lifespan():
+        logger.info(
+            "coopsense API 시작 (log_level=%s, log_dir=%s)",
+            settings.log_level,
+            settings.log_dir,
+        )
+        yield
     await stop_chat()
     await client.close()
     logger.info("coopsense API 종료")
@@ -82,6 +85,7 @@ app.include_router(watchlist_router, prefix="/api/v1")
 app.include_router(api_keys_router, prefix="/api/v1")
 app.include_router(admin_api_keys_router, prefix="/api/v1")
 app.include_router(stock_prices_router, prefix="/api/v1")
+app.include_router(mcp_router, prefix="/api/v1")
 
 
 @app.exception_handler(DomainError)

@@ -6,6 +6,7 @@
 
 - 기본 경로는 `/api/v1`이다 (`app/main.py`의 `include_router(..., prefix="/api/v1")`).
 - 인증은 HttpOnly 쿠키 기반 JWT다. 로그인한 활성 사용자만 쓰는 API는 `CurrentUserDep`로 확인하며, 비로그인·비활성 사용자는 401이다.
+- 외부 프로그램은 `X-API-Key` 헤더의 API 키로 인증하며, 키에 필요한 권한이 없으면 403이다. 키를 받는 곳은 `GET /watchlist/stocks`(`watchlist:read`, 쿠키도 가능)와 시세 MCP `/api/v1/mcp`(`stocks:read`, 키만 가능)다. MCP의 계약은 OpenAPI가 아니라 `docs/mcp.md`에 있다.
 
 ### 오류 응답
 

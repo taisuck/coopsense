@@ -10,6 +10,7 @@
 - **관심 종목:** 코스피·코스닥 종목을 관심 목록에 추가하고 관리합니다.
 - **시세 수집:** 장 중에 관심 종목의 현재가를 주기적으로 모아 시계열 DB에 기록합니다.
 - **주식 차트:** 수집한 시세로 관심 종목의 현재가를 보여주고, 최대 4개 종목의 수익률을 겹쳐 비교합니다.
+- **시세 MCP:** Claude Code 같은 MCP 클라이언트에서 API 키로 관심 종목의 현재가와 기간별 요약을 조회합니다.
 - **로그인과 API 키:** Google 계정으로 로그인하고, 외부 프로그램용 API 키를 발급합니다.
 - **관리자 화면:** 사용자와 API 키를 관리합니다.
 
@@ -145,4 +146,5 @@ docker compose -p coopsense up -d --build
 - [RAG 구성](docs/rag.md)
 - [채팅 알림과 Mosquitto 운영](docs/mqtt.md)
 - [시세 조회 설계](docs/stock-prices.md)
+- [시세 MCP 접속 방법과 설계](docs/mcp.md)
 - [개발계 배포](docs/deploy.md)
