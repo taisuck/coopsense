@@ -1,7 +1,6 @@
 from pathlib import Path
 
 import pytesseract
-# from pdf2image import convert_from_path
 from kiwipiepy import Kiwi
 from langchain_core.documents import Document
 from pdf2image import convert_from_path, pdfinfo_from_path
