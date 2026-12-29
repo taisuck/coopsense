@@ -21,16 +21,33 @@ function errorMessage(status: number, body: unknown): string {
 }
 
 // 동시에 여러 요청이 401을 받아도 토큰 갱신은 한 번만 한다.
+// 갱신했으면 true, 로그인이 만료되었으면 false. 서버나 네트워크의 일시 오류면 만료인지 알 수 없으므로 오류를 던진다.
+// 원래 요청의 응답이 아니므로 상태 코드가 있는 HttpError로 던지지 않는다. (화면이 404 등을 다르게 처리한다)
 let refreshing: Promise<boolean> | null = null
 
 function refreshTokens(): Promise<boolean> {
   refreshing ??= fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok)
-    .catch(() => false)
+    .catch(() => null)
+    .then((r) => {
+      if (!r || r.status >= 500 || r.status === 429) {
+        throw new Error('서버와 통신하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      }
+      return r.ok
+    })
     .finally(() => {
       refreshing = null
     })
   return refreshing
+}
+
+// 토큰을 갱신해도 401이면 로그인이 만료된 것이다. 듣는 곳(AppLayout)에 알린다. 돌려주는 함수를 부르면 그만 듣는다.
+const expiryListeners = new Set<() => void>()
+
+export function onSessionExpired(listener: () => void): () => void {
+  expiryListeners.add(listener)
+  return () => {
+    expiryListeners.delete(listener)
+  }
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
@@ -48,8 +65,9 @@ async function send(path: string, init: RequestInit): Promise<Response> {
 // access 토큰이 만료되어 401이 오면 refresh 후 한 번 더 시도한다. (/auth/* 요청은 제외)
 export async function httpClient<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response = await send(path, init)
-  if (response.status === 401 && !path.startsWith('/auth/') && (await refreshTokens())) {
-    response = await send(path, init)
+  if (response.status === 401 && !path.startsWith('/auth/')) {
+    if (await refreshTokens()) response = await send(path, init)
+    if (response.status === 401) expiryListeners.forEach((listener) => listener())
   }
 
   if (!response.ok) {

@@ -1,4 +1,5 @@
-import { Navigate } from 'react-router-dom'
+import { Alert } from 'react-bootstrap'
+import { Navigate, useLocation } from 'react-router-dom'
 import { authApi } from '../../shared/api/authApi.ts'
 import { BrandSymbol, BrandWordmark } from '../../shared/components/BrandLogo.tsx'
 import { ROUTES } from '../../shared/constants/routes.ts'
@@ -20,8 +21,10 @@ const GOOGLE_BUTTON_STYLE = {
 }
 
 // 로고를 가운데에 크게 두고, 바로 아래에 Google 로그인 버튼 하나만 둔다.
+// 쓰던 중에 만료되어 왔으면(state.expired) 버튼 위에 이유를 알린다.
 export default function LoginPage() {
   const { data: me } = useMe()
+  const expired = (useLocation().state as { expired?: boolean } | null)?.expired === true
 
   if (me) {
     return <Navigate to={ROUTES.dashboard} replace />
@@ -34,6 +37,11 @@ export default function LoginPage() {
         <h1 className="m-0 d-flex justify-content-center">
           <BrandWordmark height={60} />
         </h1>
+        {expired && (
+          <Alert variant="danger" className="mb-0">
+            로그인이 만료되었습니다. 다시 로그인해 주세요.
+          </Alert>
+        )}
         <a
           href={authApi.googleLoginUrl}
           className="btn rounded-pill w-100 d-flex align-items-center justify-content-center mt-2"
