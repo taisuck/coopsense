@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     stock_market_open: time = time(9, 0)
     stock_market_close: time = time(15, 30)
 
+    # MCP (#91). 접속할 수 있는 호스트 이름을 쉼표로 적는다. localhost와 127.0.0.1은 항상 허용한다.
+    # 목록 타입은 빈 값(KEY=)이면 앱이 뜨지 않으므로 문자열로 받고, 틀린 항목은 server.py가 거른다.
+    mcp_allowed_hosts: str = ""
+
     @field_validator("vm_url")
     @classmethod
     def check_vm_url(cls, value: str) -> str:

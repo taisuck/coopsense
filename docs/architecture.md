@@ -8,6 +8,7 @@ coopsense가 어떤 프로그램으로 이루어지고, 서로 어떻게 통신�
 flowchart TB
     user(["사용자 브라우저"])
     admin(["관리자 브라우저"])
+    mcpclient(["MCP 클라이언트<br/>Claude Code 등"])
 
     subgraph compose["coopsense (docker compose)"]
         web["web<br/>nginx + React · 5174"]
@@ -33,6 +34,7 @@ flowchart TB
     admin -->|HTTP| manage
     web -->|"/api"| api
     manage -->|"/api"| api
+    mcpclient -->|"/api/v1/mcp (API 키)"| api
     user <-.->|"채팅 알림 (WebSocket)"| mosquitto
 
     api -->|데이터 저장| mongo
@@ -51,7 +53,8 @@ flowchart TB
 |---|---|---|
 | `web` | 일반 사용자 화면. nginx가 정적 파일을 주고 `/api/`를 `api`로 넘긴다 | [web/CLAUDE.md](../web/CLAUDE.md) |
 | `manage` | 관리자 화면. 구성은 `web`과 같다 | [manage/CLAUDE.md](../manage/CLAUDE.md) |
-| `api` | REST API, 인증, 채팅 워커(RAG). 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md) |
+| `api` | REST API, 인증, 채팅 워커(RAG), 시세 MCP. 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md) |
+| MCP 클라이언트 | 사용자 PC의 Claude Code 등. API 키로 관심 종목의 시세를 조회한다 | [mcp.md](mcp.md) |
 | `stock-agent` | 장 중에 관심 종목의 현재가를 주기적으로 모은다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
 | MongoDB | 사용자, 관심 종목, API 키, 채팅 기록 | [database.md](database.md) |
 | Mosquitto | 채팅 결과를 브라우저에 알린다 | [mqtt.md](mqtt.md) |
@@ -129,6 +132,8 @@ sequenceDiagram
 ```
 
 자세한 내용은 [stock-prices.md](stock-prices.md)를 본다.
+
+조회 (MCP): 클라이언트가 도구를 부를 때마다 `api`가 API 키(`stocks:read`)를 확인하고, 키 주인의 관심 종목만 VictoriaMetrics에서 조회해 요약을 돌려준다. 서버가 먼저 보내지는 않는다. 자세한 내용은 [mcp.md](mcp.md)를 본다.
 
 ## 4. 배포 흐름 (개발계)
 

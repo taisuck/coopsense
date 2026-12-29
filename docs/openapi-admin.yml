@@ -462,6 +462,7 @@ components:
         prefix: { type: string, examples: [cs_live_a1b2] }
         scopes:
           type: array
+          description: 허용 기능. `stocks:read`는 MCP로 키 주인의 관심 종목 목록과 시세를 조회할 수 있다 (docs/mcp.md).
           items:
             type: string
             enum: [stocks:read, watchlist:read, feed:read, feed:write, agent:use]

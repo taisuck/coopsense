@@ -28,6 +28,13 @@ from app.routers.stock_prices.schemas import (
     StockPricePeriod,
     StockPriceSeries,
 )
+from app.routers.stock_prices.summary import (
+    PeriodSummary,
+    StockSummary,
+    SummaryGrid,
+    build_buckets,
+    merge_all,
+)
 from app.routers.watchlist.repository import WatchlistRepository
 
 ONE_DAY = timedelta(days=1)
@@ -40,6 +47,14 @@ STEPS = {
     StockPricePeriod.DAY: timedelta(minutes=1),
     StockPricePeriod.WEEK: timedelta(minutes=10),
     StockPricePeriod.MONTH: timedelta(hours=1),
+    StockPricePeriod.THREE_MONTHS: ONE_DAY,
+    StockPricePeriod.YEAR: ONE_DAY,
+}
+# 구간 요약에서 VM에 요청하는 간격. 1y는 1일 요약을 받아 주로 묶는다.
+SUMMARY_STEPS = {
+    StockPricePeriod.DAY: timedelta(minutes=10),
+    StockPricePeriod.WEEK: timedelta(hours=1),
+    StockPricePeriod.MONTH: ONE_DAY,
     StockPricePeriod.THREE_MONTHS: ONE_DAY,
     StockPricePeriod.YEAR: ONE_DAY,
 }
@@ -178,6 +193,11 @@ class StockPriceService:
         items = await self.watchlist.list_by_user(user.id)
         return [item.code for item in items if item.code is not None]
 
+    async def watch_names(self, user: User) -> dict[str, str | None]:
+        """관심 종목의 코드별 이름"""
+        items = await self.watchlist.list_by_user(user.id)
+        return {item.code: item.name for item in items if item.code is not None}
+
     async def latest(self, user: User) -> LatestStockPrices:
         """관심 종목 전체의 최근 시세"""
         codes = await self._watch_codes(user)
@@ -276,9 +296,15 @@ class StockPriceService:
         self, codes: list[str], period: StockPricePeriod, base: date
     ) -> Grid | None:
         """조회할 칸. 1d인데 최근 거래일이 없으면 None."""
-        step = STEPS[period]
+        days = await self._days(codes, period, base)
+        return Grid(*days, STEPS[period]) if days else None
+
+    async def _days(
+        self, codes: list[str], period: StockPricePeriod, base: date
+    ) -> tuple[date, date] | None:
+        """조회할 첫날과 마지막 날. 1d인데 최근 거래일이 없으면 None."""
         if period is not StockPricePeriod.DAY:
-            return Grid(first_day(period, base), base, step)
+            return first_day(period, base), base
         # 과거 기준일이면 그날이 끝나는 시각까지만 찾는다.
         until = min(at_kst(base + ONE_DAY), self.now)
         for window in LOOKBACKS:
@@ -286,8 +312,55 @@ class StockPriceService:
             if last is not None:
                 # 다음 날 0시 정각의 표본이 있어도 기준일을 넘지 않는다.
                 day = min(last.date(), base)
-                return Grid(day, day, step)
+                return day, day
         return None
+
+    async def summary(
+        self,
+        user: User,
+        codes: Sequence[str],
+        period: StockPricePeriod,
+        base_date: date | None = None,
+    ) -> PeriodSummary:
+        """기준일(없으면 오늘)을 끝으로 하는 기간의 전체 요약과 구간 요약.
+
+        관심 종목이 아닌 코드가 있으면 시세를 조회하지 않는다.
+        """
+        codes = list(dict.fromkeys(codes))
+        names = await self.watch_names(user)
+        if unknown := [c for c in codes if c not in names]:
+            raise NotFoundError(f"관심 종목이 아닌 코드입니다: {', '.join(unknown)}")
+
+        base = base_date or self.now.date()
+        buckets, before = [], set()
+        async with self.prices.deadline():
+            days = await self._days(codes, period, base)
+            if days is not None:
+                grid = SummaryGrid(
+                    *days,
+                    step=SUMMARY_STEPS[period],
+                    weekly=period is StockPricePeriod.YEAR,
+                )
+                cells = self.prices.summaries(codes, grid.start, grid.end, grid.step)
+                if period is StockPricePeriod.DAY:
+                    found = await cells
+                else:
+                    found, before = await run_all(
+                        cells, self.prices.codes_with_data(codes, at_kst(grid.first))
+                    )
+                buckets = build_buckets(grid, found, codes, self.now)
+
+        stocks = []
+        for code in codes:
+            total = merge_all(b.values[code] for b in buckets)
+            stats = PriceStats(
+                first_at=total.first_at if total else None, has_before=code in before
+            )
+            partial = days is not None and is_partial(period, days[0], stats)
+            stocks.append(StockSummary(code, names[code], total, partial))
+        return PeriodSummary(
+            period=period, base_date=base, days=days, stocks=stocks, buckets=buckets
+        )
 
 
 StockPriceServiceDep = Annotated[StockPriceService, Depends()]

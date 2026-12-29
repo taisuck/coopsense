@@ -997,7 +997,10 @@ components:
 
     ApiKeyScope:
       type: string
-      description: 키로 호출할 수 있는 기능. 목록은 임시안이며 기능이 정해지면 고친다.
+      description: |
+        키로 호출할 수 있는 기능. 목록은 임시안이며 기능이 정해지면 고친다.
+        `stocks:read`는 MCP(`/api/v1/mcp`, docs/mcp.md)로 키 주인의 관심 종목 목록과 시세를 조회한다.
+        이때 `watchlist:read`는 필요하지 않다.
       enum: [stocks:read, watchlist:read, feed:read, feed:write, agent:use]
 
     RateLimit:
