@@ -41,7 +41,7 @@ tags:
   - name: users
     description: 사용자 정보
   - name: chat
-    description: 사내 문서 기반 질의응답 (사용자별 단일 대화, 비동기 처리, MQTT 결과 알림). 구현 폴더는 app/routers/chat
+    description: 사내 문서 기반 질의응답 (사용자별 단일 대화, 비동기 처리, MQTT 결과 알림). 서버 설정으로 켜면 관심 종목의 시세 질문에도 답하며 이때 sources는 빈 배열이다. 구현 폴더는 app/routers/chat
   - name: stocks
     description: 주식 정보
   - name: stock-prices

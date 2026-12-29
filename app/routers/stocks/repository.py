@@ -12,3 +12,10 @@ class StockRepository:
 
     async def get_by_code(self, code: str) -> Stock | None:
         return await Stock.find_one({**COMPLETE, "code": code})
+
+    async def list_names(self) -> list[tuple[str, str]]:
+        """전체 종목의 (이름, 코드). 채팅이 질문에서 종목을 찾을 때 쓴다."""
+        cursor = Stock.get_pymongo_collection().find(
+            COMPLETE, {"_id": 0, "name": 1, "code": 1}
+        )
+        return [(row["name"], row["code"]) for row in await cursor.to_list()]

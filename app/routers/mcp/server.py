@@ -1,4 +1,4 @@
-"""MCP 서버. SDK(mcp)는 이 파일에서만 쓴다. 설계는 docs/mcp.md"""
+"""MCP 서버. SDK(mcp)는 이 파일과 client.py에서만 쓴다. 설계는 docs/mcp.md"""
 
 import logging
 import re
@@ -18,6 +18,7 @@ from app.routers.mcp.schemas import PriceSummaryArgs
 from app.routers.mcp.tools import (
     INTERNAL_ERROR_MESSAGE,
     PRICE_SUMMARY,
+    RESULT_META,
     WATCHLIST_PRICES,
     ToolOutput,
     call_tool,
@@ -80,15 +81,20 @@ async def _on_call_tool(
 ) -> types.CallToolResult:
     # router.py의 McpEndpoint가 인증한 뒤 넣는다. 없으면 조회하지 않는다.
     caller = getattr(getattr(ctx.request, "state", None), "mcp_caller", None)
+    meta = None
     if caller is None:
         logger.error("인증 정보가 없는 MCP 도구 호출")
         output = ToolOutput(INTERNAL_ERROR_MESSAGE, is_error=True)
     else:
         output = await call_tool(caller, params.name, params.arguments)
+        if caller.key is None:
+            # 채팅이 문구를 해석하지 않도록 결과의 종류를 알린다. 외부 클라이언트에는 없다.
+            meta = {RESULT_META: output.result}
     # 같은 내용이 두 번 나가지 않도록 structured_content는 쓰지 않는다.
     return types.CallToolResult(
         content=[types.TextContent(type="text", text=output.text)],
         is_error=output.is_error,
+        _meta=meta,
     )
 
 

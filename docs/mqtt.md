@@ -25,7 +25,7 @@
 ```
 
 1. **HTTP 접수** (`ChatService.create`): 질문을 `chat_messages`에 `queued`로 저장하고 202를 돌려준다. 사용자당 미완료 1건(409), 전체 미완료 `CHAT_QUEUE_LIMIT`건(503)을 넘으면 거절한다.
-2. **워커** (`app/routers/chat/worker.py`): 프로세스 안의 asyncio 큐에서 질문 ID를 꺼내 `CHAT_WORKER_CONCURRENCY`개씩 처리한다. 상태를 원자적으로 `queued` → `processing`으로 바꾼 뒤 RAG를 부른다 ([rag.md](rag.md)).
+2. **워커** (`app/routers/chat/worker.py`): 프로세스 안의 asyncio 큐에서 질문 ID를 꺼내 `CHAT_WORKER_CONCURRENCY`개씩 처리한다. 상태를 원자적으로 `queued` → `processing`으로 바꾼 뒤 RAG를 부른다 ([rag.md](rag.md)). `CHAT_STOCK_ENABLED=true`면 시세 질문은 RAG 대신 시세 도구로 답한다 ([chat-stock.md](chat-stock.md)). 제한 시간과 알림은 같다.
 3. **DB 저장**: 상태가 바뀔 때마다 DB에 먼저 저장한다 (`processing`, `completed`, `failed`).
 4. **MQTT 알림**: 저장한 메시지 전체를 그 사용자 토픽으로 publish 한다. 접수(`queued`) 때도 한 번 보낸다.
 

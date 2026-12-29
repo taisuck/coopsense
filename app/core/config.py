@@ -110,6 +110,13 @@ class Settings(BaseSettings):
     # 목록 타입은 빈 값(KEY=)이면 앱이 뜨지 않으므로 문자열로 받고, 틀린 항목은 server.py가 거른다.
     mcp_allowed_hosts: str = ""
 
+    # 채팅의 시세 답변 (#94). 켜면 관심 종목의 시세를 묻는 질문에 시세로 답한다.
+    chat_stock_enabled: bool = False
+    # 채팅 워커가 접속할 자기 자신의 MCP 주소. 127.0.0.1과 localhost가 아니면 시세 답변만 꺼진다.
+    mcp_internal_url: str = "http://127.0.0.1:8000/api/v1/mcp"
+    # 시세 질문의 LLM 입력 크기(토큰). 도구 결과의 글자 수 상한이 8192를 전제로 한다.
+    chat_stock_num_ctx: int = Field(default=8192, ge=8192)
+
     @field_validator("vm_url")
     @classmethod
     def check_vm_url(cls, value: str) -> str:
@@ -121,6 +128,12 @@ class Settings(BaseSettings):
                 "VM_USERNAME과 VM_PASSWORD에 따로 적으세요."
             )
         return value.rstrip("/")
+
+    @field_validator("chat_stock_enabled", mode="before")
+    @classmethod
+    def empty_is_disabled(cls, value: object) -> object:
+        """.env에 빈 값으로 적으면 끈 것으로 본다."""
+        return False if value == "" else value
 
     @field_validator("mqtt_public_url", mode="before")
     @classmethod
