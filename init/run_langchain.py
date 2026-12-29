@@ -1,19 +1,11 @@
-from langchain_chroma import Chroma
-from langchain_community.document_loaders import PyPDFLoader
-# from langchain_community.embeddings import HuggingFaceEmbeddings
-from langchain_huggingface import HuggingFaceEmbeddings
-from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
-
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 import hashlib
-from langchain_core.documents import Document
-
 import os
 from pathlib import Path
 
 import chromadb
+from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunction
 from dotenv import load_dotenv
-
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from utils.ocr_loader import load_pdf_with_ocr
 
 # 앱과 같은 원격 Chroma 설정(CHROMA_DB_*)을 app/.env에서 읽는다. 이미 있는 환경 변수가 우선한다.
