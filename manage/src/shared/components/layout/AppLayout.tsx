@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, useMatches } from 'react-router-dom'
 import { ROUTES } from '../../constants/routes.ts'
 import { useLogout } from '../../hooks/useLogout.ts'
 import { useMe } from '../../hooks/useMe.ts'
+import { useSessionExpiry } from '../../hooks/useSessionExpiry.ts'
 import { AuthLayout } from '../AuthLayout.tsx'
 import { Sidebar } from './Sidebar.tsx'
 import { Topbar } from './Topbar.tsx'
@@ -36,9 +37,15 @@ function Forbidden() {
 // 관리자 화면 틀. 로그인하지 않았으면 로그인 화면으로, 관리자가 아니면 안내 화면을 보여준다.
 export function AppLayout() {
   const { data: me, isPending, isError, error, refetch } = useMe()
+  const expired = useSessionExpiry()
   const matches = useMatches()
   const location = useLocation()
   const handle = matches.at(-1)?.handle as RouteHandle | undefined
+
+  // 쓰던 중에 만료되었으면 로그인 화면에서 이유를 알린다.
+  if (expired) {
+    return <Navigate to={ROUTES.login} replace state={{ expired: true }} />
+  }
 
   if (isPending) {
     return (
@@ -49,7 +56,8 @@ export function AppLayout() {
       </FullScreen>
     )
   }
-  if (isError) {
+  // 이미 받은 내 정보가 있으면, 다시 확인하다 난 일시 오류로 보던 화면을 없애지 않는다.
+  if (isError && me === undefined) {
     return (
       <FullScreen>
         <Alert variant="danger" className="mb-0">

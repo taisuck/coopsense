@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { mockApi } from '../../test/mockApi.ts'
-import { HttpError, httpClient, toQuery } from './httpClient.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { mockApi, type MockHandler } from '../../test/mockApi.ts'
+import { HttpError, httpClient, onSessionExpired, toQuery } from './httpClient.ts'
 
 describe('httpClient', () => {
   it('기본 경로를 붙이고 쿠키를 함께 보낸다', async () => {
@@ -39,6 +39,54 @@ describe('httpClient', () => {
 
     mockApi({ 'GET /users/me': [401], 'POST /auth/refresh': [401] })
     await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+  })
+
+  it('갱신해도 401일 때만 만료를 알리고, 듣기를 그만두면 알리지 않는다', async () => {
+    const listener = vi.fn()
+    const stop = onSessionExpired(listener)
+    const table: Record<string, MockHandler> = { 'GET /users/me': [401], 'GET /auth/x': [401], 'POST /auth/refresh': [503] }
+    mockApi(table)
+    await expect(httpClient('/users/me')).rejects.toThrow()
+    await expect(httpClient('/auth/x')).rejects.toThrow()
+    expect(listener).not.toHaveBeenCalled()
+    table['POST /auth/refresh'] = [200, {}] // 갱신은 됐지만 다시 보낸 요청도 401
+    await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+    expect(listener).toHaveBeenCalledTimes(1)
+    table['POST /auth/refresh'] = [401]
+    await expect(httpClient('/users/me')).rejects.toMatchObject({ status: 401 })
+    expect(listener).toHaveBeenCalledTimes(2)
+    stop()
+    await expect(httpClient('/users/me')).rejects.toThrow()
+    expect(listener).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['503', () => new Response(null, { status: 503 })],
+    ['429', () => new Response(null, { status: 429 })],
+    ['네트워크 오류', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('토큰 갱신이 일시 오류(%s)면 401로 알리지 않고, 다음 요청에서 다시 갱신한다', async (_, fail) => {
+    let refreshed = false
+    let broken = true
+    const { fetchMock } = mockApi({
+      'GET /users/me': () => (refreshed ? [200, { id: 1 }] : [401]),
+      'POST /auth/refresh': () => {
+        refreshed = true
+        return [204]
+      },
+    })
+    const original = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (input, init) => (broken && String(input).endsWith('/auth/refresh') ? fail() : original(input, init)))
+
+    // 함께 보낸 요청은 갱신 한 번을 나눠 쓰고, 모두 같은 오류를 받는다.
+    const errors = await Promise.all([1, 2].map(() => httpClient('/users/me').catch((e: unknown) => e)))
+    for (const error of errors) {
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBeInstanceOf(HttpError)
+    }
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))).toHaveLength(1)
+
+    broken = false
+    await expect(httpClient('/users/me')).resolves.toEqual({ id: 1 })
   })
 
   it('빈 값은 빼고 쿼리 문자열을 만든다', () => {
