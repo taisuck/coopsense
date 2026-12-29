@@ -4,10 +4,12 @@ import asyncio
 import contextlib
 import logging
 
+from app.core.config import settings
 from app.routers.chat.broker import dynsec, publisher
 from app.routers.chat.repository import MqttClientRepository
 from app.routers.chat.service import MqttCredentialService
 from app.routers.chat.worker import chat_worker
+from app.routers.mcp import internal_auth
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,12 @@ async def start_chat() -> None:
     브로커에 접속하지 못해도 예외를 내지 않는다 (질문 처리와 히스토리는 동작한다).
     """
     global _cleanup_task
+    if settings.chat_stock_enabled and not internal_auth.available():
+        # 값은 로그에 적지 않는다.
+        logger.warning(
+            "MCP_INTERNAL_URL이 올바르지 않아 채팅의 시세 답변을 끔 "
+            "(http://127.0.0.1:포트/api/v1/mcp 형식만 쓸 수 있음)"
+        )
     await publisher.start()
     await chat_worker.start()
     _cleanup_task = asyncio.create_task(_cleanup_loop(), name="mqtt-cleanup")

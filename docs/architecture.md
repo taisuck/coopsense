@@ -53,7 +53,7 @@ flowchart TB
 |---|---|---|
 | `web` | 일반 사용자 화면. nginx가 정적 파일을 주고 `/api/`를 `api`로 넘긴다 | [web/CLAUDE.md](../web/CLAUDE.md) |
 | `manage` | 관리자 화면. 구성은 `web`과 같다 | [manage/CLAUDE.md](../manage/CLAUDE.md) |
-| `api` | REST API, 인증, 채팅 워커(RAG), 시세 MCP. 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md) |
+| `api` | REST API, 인증, 채팅 워커(문서 질문은 RAG, 시세 질문은 자기 자신의 시세 MCP), 시세 MCP. 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md), [chat-stock.md](chat-stock.md) |
 | MCP 클라이언트 | 사용자 PC의 Claude Code 등. API 키로 관심 종목의 시세를 조회한다 | [mcp.md](mcp.md) |
 | `stock-agent` | 장 중에 관심 종목의 현재가를 주기적으로 모은다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
 | MongoDB | 사용자, 관심 종목, API 키, 채팅 기록 | [database.md](database.md) |
@@ -92,6 +92,15 @@ sequenceDiagram
     M-->>B: 결과 알림
     Note over B,A: 미완료 질문이 있으면 30초마다 다시 조회해<br/>알림이 유실돼도 답변이 표시된다
 ```
+
+위 그림은 문서 질문의 흐름이다. `CHAT_STOCK_ENABLED=true`면(기본은 꺼짐) 워커가 질문을 먼저 분류하고, 관심 종목의 시세 질문은 "문서 검색, 답변 생성" 대신 아래처럼 처리한다. 접수, 저장, 알림은 같다.
+
+1. Ollama가 시세 도구와 조회 조건을 고른다.
+2. 워커가 같은 `api`의 `/api/v1/mcp`에 HTTP로 접속해 도구를 부른다. API 키 대신 질문한 사용자를 나타내는 1회용 내부 인증을 쓴다.
+3. MCP가 그 사용자의 관심 종목만 VictoriaMetrics에서 조회한다.
+4. 가격과 기준 시각은 코드가 조회 결과에서 적고, Ollama는 짧은 설명을 쓴다.
+
+관심 종목이 없을 때처럼 조회할 것이 없으면 Ollama와 MCP를 부르지 않고 정해진 안내로 답한다. 자세한 내용은 [chat-stock.md](chat-stock.md), 내부 인증은 [mcp.md](mcp.md) 11장을 본다.
 
 ## 3. 주식 시세 수집과 조회 흐름
 

@@ -51,16 +51,17 @@ ERROR_STATUS: dict[type[DomainError], int] = {
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     client = await init_db()
-    # 채팅 워커와 MQTT 발송기. 브로커에 접속하지 못해도 앱은 뜬다.
-    await start_chat()
+    # 채팅 워커가 MCP를 쓰므로 MCP를 먼저 시작하고 나중에 끝낸다.
     async with mcp_lifespan():
+        # 채팅 워커와 MQTT 발송기. 브로커에 접속하지 못해도 앱은 뜬다.
+        await start_chat()
         logger.info(
             "coopsense API 시작 (log_level=%s, log_dir=%s)",
             settings.log_level,
             settings.log_dir,
         )
         yield
-    await stop_chat()
+        await stop_chat()
     await client.close()
     logger.info("coopsense API 종료")
 

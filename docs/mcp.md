@@ -2,6 +2,8 @@
 
 Claude Code 같은 MCP 클라이언트가 API 키로 내 관심 종목의 시세를 조회하는 읽기 전용 도구 2개다 (#91). 요구사항은 `docs/prd/91-stock-mcp.md`, 구간 요약의 조회와 계산은 `docs/stock-prices.md` 11장에 있다. MCP는 OpenAPI로 표현하지 않으므로 이 문서가 계약의 원본이다. DB 스키마 변경은 없다.
 
+앱 안의 채팅도 같은 엔드포인트를 쓴다 (#94). 채팅의 내부 인증은 11장, 채팅의 동작은 `docs/chat-stock.md`에 있다. 외부 클라이언트가 보는 계약(1장, 5장, 6장)은 바뀌지 않는다.
+
 표기: **[코드]** 저장소나 설치된 패키지의 코드에서 확인함 / **[추정]** 실행해 확인하지 않은 것. SDK 확인 결과는 2장에 있다.
 
 ## 접속 방법
@@ -87,12 +89,16 @@ claude mcp add --transport http coopsense https://<호스트>/api/v1/mcp --heade
 
 ```
 app/routers/mcp/
-├── router.py      # McpEndpoint: API 키 인증 뒤 SDK에 넘긴다. 경로 등록
-├── server.py      # SDK 사용은 이 파일에만. Server, 관리자 시작·종료, 도구 목록, 결과 변환
-├── tools.py       # 도구 2개의 처리, 응답 만들기, 도메인 예외 → 도구 오류
-├── schemas.py     # 도구 인자 모델
-└── rate_limit.py  # 키별 분당 호출 수
+├── router.py         # McpEndpoint: API 키(또는 11장의 내부 인증) 확인 뒤 SDK에 넘긴다. 경로 등록
+├── server.py         # SDK의 서버 쪽. Server, 관리자 시작·종료, 도구 목록, 결과 변환
+├── tools.py          # 도구 2개의 처리, 응답 만들기, 도메인 예외 → 도구 오류
+├── schemas.py        # 도구 인자 모델
+├── rate_limit.py     # 호출자별 분당 호출 수
+├── internal_auth.py  # (#94) 채팅 워커용 내부 인증 값의 발급과 확인
+└── client.py         # (#94) SDK의 클라이언트 쪽. 채팅 워커가 쓴다
 ```
+
+MCP SDK(`mcp`, `mcp_types`)와 SDK가 쓰는 `httpx2`는 `server.py`와 `client.py`에서만 쓴다.
 
 구간 요약은 시세의 일이므로 `stock_prices` 폴더에 둔다 (`docs/stock-prices.md` 11장). `tools.py`는 라우터 계층이며 서비스만 부르고 저장소를 직접 조회하지 않는다.
 
@@ -104,7 +110,7 @@ app/routers/mcp/
 
 - `router.py`: `/mcp`와 `/mcp/`를 각각 `router.add_route(path, McpEndpoint(), methods=["POST"], include_in_schema=False)`로 등록한다. `/mcp/`가 없으면 FastAPI가 리다이렉트한다. 두 경로 모두 OpenAPI에는 나오지 않는다.
 - `main.py`: `app.include_router(mcp_router, prefix="/api/v1")`을 **마지막**에 둔다.
-- `main.py`의 lifespan은 `start_chat()` 뒤에서 `async with mcp_lifespan():` 안에 `yield`를 둔다. 종료는 MCP, 채팅, DB 순서가 된다.
+- `main.py`의 lifespan은 `async with mcp_lifespan():` 안에서 `start_chat()`, `yield`, `stop_chat()`을 차례로 부른다. 채팅 워커가 MCP를 쓰므로 시작은 DB, MCP, 채팅, 종료는 채팅, MCP, DB 순서다.
 - `mcp_lifespan()`은 들어올 때마다 **관리자를 새로 만들어** `run()`을 실행하고, 나갈 때 전역 참조를 비운다. 관리자 하나의 `run()`은 한 번만 부를 수 있기 때문이다. `McpEndpoint`는 요청마다 현재 관리자를 찾는다. 앱은 단일 프로세스이므로 전역 참조 하나로 충분하다.
 - MCP는 시작할 때 VM에 접속하지 않는다.
 
@@ -112,10 +118,10 @@ app/routers/mcp/
 
 FastAPI 의존성이 실행되지 않으므로 직접 부른다.
 
-1. `X-API-Key`가 없거나 비었으면 `UnauthorizedError`.
+1. `X-API-Key`가 없거나 비었으면 `UnauthorizedError`. 헤더가 아예 없을 때만 그 전에 11장의 내부 인증을 확인한다.
 2. `ApiKeyService(ApiKeyRepository(), UserRepository()).authenticate(raw, "stocks:read", client_ip(request))`.
 3. `request.state.mcp_caller = McpCaller(user, key)`를 넣고 SDK에 넘긴다.
-4. 1~2의 도메인 예외는 잡지 않고 올린다. `main.py`의 핸들러가 `{"detail": ...}` 본문의 401, 403으로 바꾼다. 문구만 바꾸는 경우(5장)는 같은 예외를 새 문구로 던진다.
+4. 1~2의 도메인 예외는 잡지 않고 올린다. `main.py`의 핸들러가 `{"detail": ...}` 본문의 401, 403으로 바꾼다. 문구만 바꾸는 경우(6장)는 같은 예외를 새 문구로 던진다.
 
 처리 함수가 `mcp_caller`를 찾지 못하면 조회하지 않고 내부 오류로 끝낸다. 인증을 거치지 않은 호출이 통과하지 않게 하기 위해서다.
 
@@ -346,6 +352,8 @@ MCP_ALLOWED_HOSTS=
 
 VM 대기 시간은 도구 호출 하나에 `VM_TIMEOUT_SECONDS`(기본 5초)다.
 
+채팅은 질문 하나에 도구를 최대 3회 부른다. 도구 목록 요청은 VM을 부르지 않는다. 채팅 워커는 도구 호출 하나를 10초까지 기다린다 (`docs/chat-stock.md` 8장).
+
 ## 9. 로그
 
 도구 호출마다 끝날 때 INFO 한 줄을 남긴다.
@@ -387,3 +395,119 @@ MCP 도구 호출: tool=get_price_summary key_id=665f1c2e8a1b2c3d4e5f6a7b result
 **기존 기능**
 
 15. 기존 시세 API의 VM 요청과 응답이 그대로이고 `pytest`, `ruff check .`가 통과한다.
+
+## 11. 내부 인증 (#94)
+
+채팅 워커는 사용자의 API 키를 모른다. 그래서 질문한 사용자를 나타내는 **메모리의 1회용 임의 값**을 만들어 `X-Coopsense-Internal` 헤더로 보낸다. 외부 클라이언트를 위한 기능이 아니다.
+
+### 방식을 고른 이유
+
+| | 메모리의 1회용 값 (선택) | 기존 JWT 함수에 용도 추가 |
+| - | ------------------------ | ------------------------- |
+| 폐기 | 쓰는 순간 지운다 | 만료될 때까지 여러 번 쓸 수 있다. 막으려면 쓴 값을 메모리에 적어야 한다 |
+| 만들 수 있는 곳 | 이 프로세스뿐 | 서명 키를 아는 곳이면 어디든 |
+| 로그인 토큰과의 구분 | 형식과 확인하는 곳이 다르다 | `type` 검사 하나에 달려 있다 |
+| 전제 | API가 단일 프로세스 | 없음 |
+
+API는 이미 단일 프로세스를 전제로 하므로 새 제약이 생기지 않는다.
+
+**1회의 단위는 HTTP 요청 하나다.** SDK 클라이언트는 기본값으로 도구 호출 하나에 요청을 여러 개 보내지만, `client.py`의 설정으로 하나가 된다 (`docs/chat-stock.md` 6장). 도구 목록과 도구 호출은 값을 따로 만든다.
+
+### `internal_auth.py`
+
+```python
+INTERNAL_HEADER = "X-Coopsense-Internal"
+LIFETIME_SECONDS = 15
+
+def available() -> bool: ...                               # 켜져 있고 MCP_INTERNAL_URL이 올바름
+@contextmanager
+def issue(user_id: PydanticObjectId) -> Iterator[str]: ...  # 블록을 나가면 지운다
+def consume(token: str) -> PydanticObjectId | None: ...     # 찾으면 지우고, 만료됐으면 None
+def is_from_self(request: Request) -> bool: ...
+```
+
+- 값은 `secrets.token_urlsafe(32)`다. 메모리에는 `hash_token()`한 값을 열쇠로 `(사용자 ID, 만료 시각)`만 둔다. 시각은 `time.monotonic()`이다.
+- **비교**: 해시로 사전에서 찾는다. 걸린 시간으로 알 수 있는 것은 해시뿐이라 원문을 짐작할 수 없다. API 키를 찾는 방법과 같다.
+- **폐기**: 쓸 때, 블록을 나갈 때(성공, 오류, 취소), 15초가 지났을 때. 도구 호출의 제한이 10초라 15초면 넉넉하다. 앱을 다시 시작하면 모두 사라진다.
+
+### 확인 순서 (`McpEndpoint`)
+
+1. `X-API-Key` 헤더가 **있으면** (비었거나 틀렸어도) 키로만 처리하고 내부 인증을 보지 않는다.
+2. `available()`이 아니면 내부 인증을 보지 않는다.
+3. `is_from_self()`가 아니면 값을 찾아보지도, 지우지도 않는다.
+4. `consume()`으로 사용자 ID를 얻고, `UserRepository.get()`으로 사용자가 있고 `active`인지 확인한다.
+5. `McpCaller(user, key=None)`을 넣고 SDK에 넘긴다.
+
+2~4에서 거절하면 헤더가 없을 때와 **같은 401과 같은 문구**를 돌려준다. 이유는 알리지 않는다. 호스트와 `Origin` 검사는 API 키로 접속할 때와 같이 SDK가 한다.
+
+### 자기 자신이 보낸 요청의 구분 (A4)
+
+`is_from_self()`는 두 조건을 모두 본다.
+
+1. `request.client`가 있고 그 주소가 루프백이다 (`ipaddress`로 판단하고, 주소가 아니면 거절).
+2. 프록시를 거친 표시가 없다: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`, `X-Real-IP`, `Forwarded`, `Via`.
+
+| 요청이 온 길 | 접속 주소 | 프록시 헤더 | 결과 |
+| ------------ | --------- | ----------- | ---- |
+| 워커 → 같은 컨테이너 | 루프백 | 없음 | 확인으로 넘어감 |
+| 브라우저 → nginx → API | nginx 컨테이너의 주소 | 있음 (`nginx.conf.template`) **[코드]** | 401 |
+| 외부 → 게시된 8000 포트 | Docker 네트워크의 주소 **[추정]** | 없음 | 401 |
+| 개발 PC: 브라우저 → Vite 프록시 → API | 루프백 | 없음 **[추정]** | 구분되지 않음 |
+
+컨테이너와 nginx를 거친 실제 접속 주소는 **아직 확인하지 않았다**. 시세 답변을 켜기 전에 `docs/deploy.md`의 "켜기 전 확인"대로 본다.
+
+- **두 조건을 함께 쓰는 이유**: uvicorn의 프록시 헤더 처리는 믿는 프록시가 보낸 헤더로 접속 주소를 바꾼다. 이 설정이 나중에 바뀌거나(#96) 너무 넓게 잡혀도, 헤더 자체는 요청에 남으므로 **[코드]** 2번에서 거절된다. 1번은 프록시를 거치지 않은 외부 요청을 막는다.
+- **개발 PC에 남는 틈**: Vite 프록시와 같은 PC의 다른 프로그램은 자기 자신과 구분할 수 없다. Vite는 기본으로 같은 PC에서만 접속할 수 있고, 값은 워커와 API 사이에서만 오가며 한 번 쓰면 없어지므로 받아들인다. 운영 구성에는 Vite가 없다.
+- API 컨테이너를 호스트 네트워크로 바꾸거나, 헤더를 붙이지 않는 프록시를 같은 컨테이너에 두면 이 구분이 깨진다. 그런 변경을 할 때는 이 장을 다시 본다.
+
+### 요구사항과의 대응
+
+| # | 만족하는 방법 |
+| - | ------------- |
+| A1 | 값은 `issue()`만 만들고 사용자 ID는 `chat_messages.user_id`에서만 온다. 요청에는 사용자 ID가 없다 |
+| A2 | 요청마다 새로 만들고 15초 뒤 만료된다. LLM을 부르기 전에 이미 지워져 있다 |
+| A3 | `consume()`은 `McpEndpoint`에서만 부른다. 다른 API는 이 헤더를 읽지 않는다. 로그인 토큰은 메모리에 없는 값이라 거절된다 |
+| A4 | `is_from_self()` |
+| A5 | 헤더로만 보낸다. 메모리에는 해시만 두고, 로그와 예외에는 종류 이름만 적는다 |
+| A6 | 요청마다 사용자를 DB에서 읽는다. 시세 조회보다 먼저다 |
+| A7 | 확인 순서 1 |
+| A8 | `MCP_INTERNAL_URL`은 `127.0.0.1`과 `localhost`만 받는다. HTTP 클라이언트에 `max_redirects=0`, `trust_env=False`를 준다 |
+
+`CHAT_STOCK_ENABLED=false`면 확인 순서 2에서 끝나므로 내부 인증 경로도 꺼진다.
+
+### 호출자, 호출 제한, 로그
+
+`McpCaller.key`는 `ApiKey | None`이고, `None`이면 채팅이다. 호출 제한과 로그는 `key`를 직접 읽지 않고 아래 속성을 쓴다.
+
+| 속성 | API 키 | 채팅 |
+| ---- | ------ | ---- |
+| `limit_id` | 키 ID | `chat:{사용자 ID}` |
+| `per_minute` | 키의 `rate_limit.per_minute` | 60 |
+| `log_id` | `key_id={키 ID}` | `user_id={사용자 ID} via=chat` |
+
+`rate_limit.acquire()`에는 `limit_id`와 `per_minute`를 넘긴다. 채팅의 호출은 사용자 API 키의 횟수와 마지막 사용 기록을 바꾸지 않는다. API 키 호출의 로그는 9장의 형식 그대로다.
+
+### 도구 오류의 종류
+
+도구 오류에는 문구만 있다. 채팅이 문구를 해석하지 않도록 6장의 `결과` 값을 결과의 `_meta`에 넣는다. **채팅의 호출에만** 넣는다.
+
+```json
+{"content": [{"type": "text", "text": "시세 서버에 …"}], "isError": true, "_meta": {"coopsense/result": "unavailable"}}
+```
+
+- 값은 `tools.py`의 `call_tool()`이 `ToolOutput.result`에 채운다. 성공이면 `ok`다. `server.py`는 `caller.key`가 `None`일 때만 `_meta`를 만든다. API 키 호출에는 이 항목이 없으므로 외부 클라이언트가 받는 내용은 그대로다.
+- `client.py`는 이 값을 `ToolReply.result`로 준다. 없으면 `internal_error`로 본다.
+
+### 시험 항목
+
+`tests/test_mcp_internal.py`에 있다.
+
+1. 만료된 값, 이미 쓴 값, 없는 값, 로그인 토큰은 401이고 문구가 키가 없을 때와 같다. VM 호출이 0회다.
+2. 유효한 값이라도 루프백이 아닌 주소에서 오거나 프록시 헤더가 하나라도 있으면 401이고, 값은 지워지지 않는다.
+3. 유효한 값을 다른 API(`/watchlist/stocks`, `/chat/messages`, `/auth/refresh`)에 쓰면 401이다.
+4. 틀린 `X-API-Key`나 빈 `X-API-Key`와 유효한 값을 함께 보내면 401이다.
+5. 비활성 사용자와 없는 사용자는 401이다. `CHAT_STOCK_ENABLED=false`면 유효한 값도 401이다.
+6. 성공, 오류, 취소 뒤에 메모리에 남은 값이 없다. 도구 호출 하나의 HTTP 요청이 하나다.
+7. API 키 호출의 결과에 `coopsense/result`가 없고, 채팅의 호출에는 `결과` 값마다 있다.
+8. 채팅의 61번째 호출은 거절되고, 같은 사용자의 API 키 횟수와 `last_used_at`은 그대로다.
+9. 로그에 값이 없고 채팅의 줄에 `via=chat`이 있다.

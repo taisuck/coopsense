@@ -2,10 +2,9 @@
 
 import json
 import logging
-import unicodedata
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from time import perf_counter
@@ -14,6 +13,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from app.core.exceptions import NotFoundError, ServiceUnavailableError
+from app.core.text import clean_name
 from app.routers.api_keys.models import ApiKey
 from app.routers.auth.models import User
 from app.routers.mcp import rate_limit
@@ -45,21 +45,40 @@ INTERVALS = {
 }
 COLUMNS = ["시작", "끝", "최고", "최저", "시작 대비 등락률(%)"]
 NO_DATA = "수집된 시세 없음"
-MAX_NAME_LENGTH = 40
+# 채팅은 API 키가 없으므로 사용자마다 이 한도로 센다.
+CHAT_PER_MINUTE = 60
+# 채팅의 호출에만 넣는 도구 결과 종류의 이름 (docs/mcp.md 11장)
+RESULT_META = "coopsense/result"
 
 
 @dataclass(frozen=True)
 class McpCaller:
-    """인증을 마친 호출자"""
+    """인증을 마친 호출자. key가 None이면 내부 인증으로 온 채팅이다."""
 
     user: User
-    key: ApiKey
+    key: ApiKey | None
+
+    @property
+    def limit_id(self) -> str:
+        return str(self.key.id) if self.key else f"chat:{self.user.id}"
+
+    @property
+    def per_minute(self) -> int:
+        return self.key.rate_limit.per_minute if self.key else CHAT_PER_MINUTE
+
+    @property
+    def log_id(self) -> str:
+        if self.key:
+            return f"key_id={self.key.id}"
+        return f"user_id={self.user.id} via=chat"
 
 
 @dataclass(frozen=True)
 class ToolOutput:
     text: str
     is_error: bool = False
+    # 로그에 남기는 값. 채팅에는 결과와 함께 보낸다.
+    result: str = "ok"
 
 
 class ToolError(Exception):
@@ -76,7 +95,6 @@ async def call_tool(
 ) -> ToolOutput:
     """도구를 실행한다. 예외는 문구로 바꾸고 원인은 로그에만 남긴다."""
     started = perf_counter()
-    key_id = str(caller.key.id)
     # 모르는 이름은 입력값이므로 로그에 남기지 않는다.
     tool = name if name in TOOL_NAMES else "unknown"
     try:
@@ -86,23 +104,23 @@ async def call_tool(
     except ServiceUnavailableError:
         result, output = "unavailable", ToolOutput(UNAVAILABLE_MESSAGE, is_error=True)
     except Exception:
-        logger.exception("MCP 도구 처리 실패: tool=%s key_id=%s", tool, key_id)
+        logger.exception("MCP 도구 처리 실패: tool=%s %s", tool, caller.log_id)
         result = "internal_error"
         output = ToolOutput(INTERNAL_ERROR_MESSAGE, is_error=True)
     logger.info(
-        "MCP 도구 호출: tool=%s key_id=%s result=%s ms=%d",
+        "MCP 도구 호출: tool=%s %s result=%s ms=%d",
         tool,
-        key_id,
+        caller.log_id,
         result,
         (perf_counter() - started) * 1000,
     )
-    return output
+    return replace(output, result=result)
 
 
 async def _run(caller: McpCaller, name: str, arguments: dict[str, Any]) -> str:
     # 틀린 인자와 없는 도구도 횟수에 들어가도록 제한을 먼저 본다.
-    limit = caller.key.rate_limit.per_minute
-    if (wait := rate_limit.acquire(str(caller.key.id), limit)) is not None:
+    limit = caller.per_minute
+    if (wait := rate_limit.acquire(caller.limit_id, limit)) is not None:
         raise ToolError(
             "rate_limited",
             f"1분 호출 한도({limit}회)를 넘었습니다. {wait}초 뒤에 다시 호출하세요.",
@@ -136,7 +154,7 @@ async def _watchlist_prices(user: User, now: datetime) -> dict[str, Any]:
     for item in latest.items:
         stock = {
             "code": item.code,
-            "name": _clean_name(names.get(item.code)),
+            "name": clean_name(names.get(item.code)),
             "price": _number(item.price),
             "change_from_prev_day_pct": item.change_rate,
             "collected_at": _time(item.collected_at),
@@ -198,7 +216,7 @@ def _summary_body(found: PeriodSummary) -> dict[str, Any]:
     for stock in found.stocks:
         total = stock.total
         stocks[stock.code] = {
-            "name": _clean_name(stock.name),
+            "name": clean_name(stock.name),
             "summary": _row(total),
             "first_at": _time(total.first_at if total else None),
             "last_at": _time(total.last_at if total else None),
@@ -267,9 +285,3 @@ def _number(value: float | None) -> float | None:
 
 def _time(moment: datetime | None) -> str | None:
     return moment.isoformat(timespec="milliseconds") if moment else None
-
-
-def _clean_name(name: str | None) -> str | None:
-    """외부에서 온 이름을 한 줄로 만든다. 제어·서식 문자와 줄바꿈은 공백으로 바꾼다."""
-    text = "".join(" " if unicodedata.category(c)[0] in "CZ" else c for c in name or "")
-    return " ".join(text.split())[:MAX_NAME_LENGTH].rstrip() or None

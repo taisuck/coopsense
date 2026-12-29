@@ -2,6 +2,7 @@
 
 채팅 답변은 사내 문서를 검색해 그 내용으로만 답하는 RAG 체인으로 만든다.
 질문은 `POST /chat/messages`로 접수되고, 채팅 백그라운드 워커(`app/routers/chat/worker.py`)가 RAG 체인을 불러 답변을 만든다.
+`CHAT_STOCK_ENABLED=true`면 워커가 질문을 먼저 분류해 관심 종목의 시세 질문은 RAG 체인 대신 시세 도구로 답한다 (#94, [chat-stock.md](chat-stock.md)). 이 문서는 문서 질문만 다룬다.
 결과는 DB(`chat_messages`)에 저장한 뒤 MQTT로 알린다 ([mqtt.md](mqtt.md)). 예전의 `POST /llm/stream`(SSE)은 #49에서 없앴다.
 벡터 DB(Chroma)와 LLM(Ollama)은 공용 인프라로 따로 띄우고, 앱은 주소로 접속한다.
 

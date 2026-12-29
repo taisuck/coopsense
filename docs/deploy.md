@@ -45,6 +45,135 @@
 - 4종목 3개월 응답에 크기 경고가 없는지
 - 실제 VictoriaMetrics에서 구간 값과 응답 시간이 맞는지 ([stock-prices.md](stock-prices.md) 11.8)
 
+## 배포와 켜는 순서: 채팅의 시세 답변 (#94)
+
+**끈 상태로 배포하고, 아래 확인을 모두 통과한 뒤에 켠다.** 실제 모델(`qwen2.5`), 컨테이너, nginx 경로에서는 아직 확인하지 않았다. 아래 명령도 서버에서 실행해 보지 않았다.
+
+`requirements.txt`가 바뀌지 않았으므로 베이스 이미지는 다시 빌드하지 않는다.
+
+### 1. 끈 상태로 배포
+
+병합하기 전에 두 가지를 한다.
+
+1. 채팅에 "연차 신청은 어떻게 하나요?"와 "연차 지급 대상은 누구인가요?"를 물어 답변과 참고 페이지, 걸린 시간을 적어 둔다. 배포 뒤와 비교할 때 쓴다.
+2. 서버의 `/opt/coopsense/config/app.env`에 아래 키를 넣는다.
+
+| 키 | 넣을 값 | 틀리면 |
+|---|---|---|
+| `CHAT_STOCK_ENABLED` | `false` | 없거나 비면 꺼진다. `true`/`false`로 읽을 수 없는 값이면 API가 시작되지 않는다 |
+| `MCP_INTERNAL_URL` | `http://127.0.0.1:8000/api/v1/mcp` | 시세 답변만 꺼지고, 켜 둔 상태면 시작할 때 `MCP_INTERNAL_URL이 올바르지 않아` 경고가 남는다. 비워도 같다 |
+| `CHAT_STOCK_NUM_CTX` | `8192` | 8192보다 작거나 비었거나 숫자가 아니면 API가 시작되지 않는다 |
+
+- 키를 아예 적지 않으면 위의 값이 기본값으로 쓰인다.
+- `MCP_INTERNAL_URL`은 API 컨테이너가 자기 자신을 부르는 주소다. 외부 주소나 `host.docker.internal`을 넣지 않는다. 포트는 컨테이너 안의 포트(8000)다.
+- `MCP_ALLOWED_HOSTS`는 바꾸지 않는다. `127.0.0.1`과 `localhost`는 항상 허용된다.
+
+배포한 뒤 1번의 두 질문을 다시 물어 답변과 참고 페이지가 전과 같은지, Claude Code의 MCP 접속이 되는지 본다.
+
+### 2. 켜기 전 확인
+
+C 번호는 [chat-stock.md](chat-stock.md) 12장의 번호다. 결과는 그 표에 적는다. 앞의 [시세 MCP 확인](#배포-전후에-할-일-시세-mcp-91)도 먼저 끝낸다. 시세 MCP의 값이 틀리면 채팅도 틀린 값을 답한다.
+
+#### 접속 주소 (C2, C3)
+
+API가 자기 자신의 요청과 밖에서 온 요청을 구분할 수 있는지 본다. 기능이 꺼져 있어도 확인할 수 있다. 서버에서 실행한다.
+
+```bash
+# C2: 컨테이너 안에서 자기 자신에게
+docker compose -p coopsense exec -T api python -c "import httpx; print(httpx.post('http://127.0.0.1:8000/api/v1/mcp?check=self').status_code)"
+
+# C3: 컨테이너 밖에서 게시된 포트, web nginx, manage nginx로
+for t in 8000 5174 5173; do
+  curl -s -o /dev/null -w "$t %{http_code}\n" -X POST "http://localhost:$t/api/v1/mcp?check=$t"
+done
+
+# API가 본 접속 주소
+docker compose -p coopsense logs api | grep 'check='
+```
+
+- 응답은 모두 401이어야 한다. API 키를 넣지 않았기 때문이다.
+- 로그의 접속 주소는 `check=self`만 `127.0.0.1`이고 나머지는 루프백(`127.`으로 시작하는 주소나 `::1`)이 아니어야 한다.
+- 다른 PC에서도 실제로 쓰는 주소마다 `?check=` 뒤의 글자를 바꿔 같은 요청을 보내고 로그를 본다.
+- 밖에서 온 요청이 하나라도 루프백으로 보이면 **켜지 않고** [mcp.md](mcp.md) 11장의 구분 조건을 다시 정한다.
+
+#### 종목 목록과 분류 시간 (C11)
+
+읽기만 하는 확인이다. 서버에서 실행한다.
+
+```bash
+docker compose -p coopsense exec -T api python - <<'PY'
+from time import perf_counter
+
+from pymongo import MongoClient
+
+from app.core.config import settings
+from app.routers.chat import stock_question as sq
+from app.routers.stocks.repository import COMPLETE
+
+stocks = MongoClient(settings.mongodb_url)[settings.mongodb_db].stocks
+started = perf_counter()
+rows = [
+    (row["name"], row["code"])
+    for row in stocks.find(COMPLETE, {"_id": 0, "name": 1, "code": 1})
+]
+loaded = perf_counter()
+sq.find_stocks(sq.normalize("삼성전자 주가 알려줘"), sq.build_index(rows))
+done = perf_counter()
+names = {sq.normalize(name).replace(" ", "") for name, _ in rows}
+print("건수", len(rows))
+print(f"읽기 {(loaded - started) * 1000:.0f}ms, 찾기 {(done - loaded) * 1000:.0f}ms")
+print("목록에 있지만 종목이 아닌 이름:", sorted(sq.AMBIGUOUS_NAMES - names))
+print("두 글자 이하인 종목명:", sorted(n for n in names - sq.AMBIGUOUS_NAMES if len(n) <= 2))
+PY
+```
+
+- 읽기나 찾기가 100ms를 넘으면 종목 이름을 메모리에 두는 방법을 검토한다.
+- 마지막 줄에서 일상에서 쓰는 단어와 같은 이름을 찾아 `stock_question.py`의 `AMBIGUOUS_NAMES`에 더한다. 세 글자 이상인 이름은 이 명령으로 찾지 못한다.
+- 이 명령은 `list_names()`와 같은 조회를 동기 드라이버로 한다. 실제 분류에 걸린 시간은 켠 뒤 로그의 `채팅 분류 … ms=`로 본다.
+
+#### 실제 모델 (C8~C10, 기획서 9.2)
+
+서버에서 켜면 모든 사용자에게 보이므로, **개발 PC에서 API를 따로 띄워** 확인한다. 개발 PC의 `app/.env`를 이렇게 맞춘다.
+
+- `CHAT_STOCK_ENABLED=true`. API를 8000이 아닌 포트로 띄우면 `MCP_INTERNAL_URL`의 포트도 바꾼다.
+- `OLLAMA_URL`, `VM_URL`, `CHROMA_DB_*`는 개발 서버가 쓰는 것과 같은 곳을 가리키게 한다. 모델과 속도가 같아야 하기 때문이다.
+- **MongoDB는 서버와 다른 데이터베이스를 쓴다.** 같은 곳을 쓰면 API가 시작할 때 서버가 처리 중이던 질문을 실패로 바꾸고, 대기 중인 질문도 가져간다.
+- 새 데이터베이스에는 `python -m scripts.import_stocks`로 종목을 넣고, 관심 종목에 삼성전자와 SK하이닉스를 추가한다. 두 종목의 시세가 수집되고 있어야 한다.
+
+Ollama를 함께 쓰므로 사용자가 적은 시간에 한다. 확인할 질문은 [기획서](prd/94-chat-stock-tools.md) 9.2의 R1~R18이다. 한 번에 하나씩 묻고, 답변과 아래 로그를 표로 적는다.
+
+```
+채팅 분류 id=… 결과=시세 규칙=3 ms=4
+채팅 시세 처리 id=… 도구=1 결과=ok LLM=2 LLM시간=… 도구시간=… 입력토큰=…,… 설명=사용
+MCP 도구 호출: tool=get_watchlist_prices user_id=… via=chat result=ok ms=182
+채팅 처리 완료 id=… 처리=…초 대기=…초 참고=0페이지
+```
+
+| 확인할 것 | 방법 | 통과 기준 |
+|---|---|---|
+| 도구와 인자 (C8) | 도구 이름은 `MCP 도구 호출` 로그로 본다. 인자는 로그에 없으므로 답변의 `[조회 결과]`에 적힌 종목, 기간, 날짜로 본다. R1~R5를 먼저 보고, 맞으면 나머지를 묻는다 | R1~R16의 14개 이상이 맞다. R10, R12, R13, R15, R17, R18은 모두 맞다 |
+| 숫자 | 답변의 숫자를 같은 때의 주식 화면이나 MCP 결과와 비교한다 | 틀린 숫자가 0개 |
+| 설명 (C8) | 설명에 다른 언어나 도구 호출을 글로 쓴 것이 없는지 본다. `설명=숫자`가 잦으면 모델이 숫자를 틀리게 적는 것이다 | 매매 의견, 예측, 지어낸 원인이 없다 |
+| 입력 잘림 (C9) | `입력토큰`의 값과 Ollama 서버 로그를 본다. 가장 긴 경우를 보려고 "흐름"을 넣은 긴 질문(2,000자 가까이)도 묻는다 | 토큰 수가 `CHAT_STOCK_NUM_CTX`에 닿지 않고, Ollama 로그에 입력을 잘랐다는 기록이 없다 |
+| 걸린 시간 | `채팅 처리 완료`의 `처리=`를 기획서 7장의 예상과 비교한다 | R1~R16이 모두 600초 안에 끝난다 |
+| 모델을 다시 올리는지 (C10) | 문서 질문 → 시세 질문 → 같은 문서 질문 순서로 묻고 두 문서 질문의 `처리=`를 비교한다. 질문마다 Ollama 서버에서 `ollama ps`와 로그도 본다 | 문서 질문이 눈에 띄게 느려지지 않는다. 느려지면 Ollama의 기본 `num_ctx`를 맞추는 방법을 검토한다 |
+
+하나라도 기준에 못 미치면 켜지 않는다.
+
+### 3. 켜기
+
+1. 서버의 `app.env`에서 `CHAT_STOCK_ENABLED=true`로 바꾼다.
+2. Actions 화면에서 "개발계 배포"를 직접 실행한다. 설정 파일은 배포할 때 복사되므로, 서버의 파일만 고치거나 컨테이너만 다시 시작하면 반영되지 않는다.
+3. API 로그에 `MCP_INTERNAL_URL이 올바르지 않아` 경고가 없는지 본다.
+4. "내 관심 종목 지금 어때?"를 묻는다. 답변에 `[조회 결과]`가 있고 로그에 `via=chat result=ok`가 있으면 컨테이너 안의 접속과 내부 인증이 동작하는 것이다.
+5. "연차 신청은 어떻게 하나요?"를 물어 답변과 걸린 시간이 켜기 전과 같은지 본다.
+
+배포할 때 처리 중이던 질문은 실패(`server_restarted`)로 끝난다. 켤 때와 되돌릴 때 모두 같다.
+
+### 4. 되돌리기
+
+문서 질문이 느려지거나 답이 틀리면 `app.env`를 `CHAT_STOCK_ENABLED=false`로 바꾸고 Actions에서 다시 배포한다. 모든 질문을 문서 질문으로 처리하고 내부 인증도 꺼진다. DB는 되돌릴 것이 없다. 이미 저장된 시세 답변은 대화 기록에 남는다.
+
 ## API 이미지 구성
 
 | 이미지 | 파일 | 내용 | 다시 빌드하는 때 |

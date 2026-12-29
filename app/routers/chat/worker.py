@@ -8,6 +8,7 @@
 
 import asyncio
 import logging
+import traceback
 from typing import Annotated
 
 import httpx
@@ -16,6 +17,7 @@ from fastapi import Depends
 
 from app.core.config import settings
 from app.core.rag_chain import rag_chain
+from app.routers.chat import stock_answer
 from app.routers.chat.broker import MqttPublisher, publisher, user_topic
 from app.routers.chat.models import PENDING_STATUSES, ChatErrorCode, ChatMessage
 from app.routers.chat.repository import ChatMessageRepository
@@ -108,17 +110,36 @@ class ChatWorker:
             return
         self.notify(message)
 
+        question = None
         try:
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                answer, pages = await generate_answer(message.question)
+                question = await stock_answer.classify(message)  # 문서 질문이면 None
+                if question is None:
+                    answer, pages = await generate_answer(message.question)
+                else:
+                    answer, pages = await stock_answer.answer(message, question), []
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             code = classify_error(exc)
-            # 오류 원문은 로그에만 남긴다.
-            logger.warning(
-                "채팅 처리 실패 id=%s code=%s: %r", message_id, code, exc, exc_info=True
-            )
+            if question is None:
+                # 오류 원문은 로그에만 남긴다.
+                logger.warning(
+                    "채팅 처리 실패 id=%s code=%s: %r",
+                    message_id,
+                    code,
+                    exc,
+                    exc_info=True,
+                )
+            else:
+                # 시세 질문의 오류 원문에는 도구 인자가 있을 수 있어 종류와 위치만 남긴다.
+                logger.warning(
+                    "채팅 처리 실패 id=%s code=%s: %s\n%s",
+                    message_id,
+                    code,
+                    type(exc).__name__,
+                    "".join(traceback.format_tb(exc.__traceback__)),
+                )
             await self._finish(await self.messages.fail(message_id, code))
             return
 
