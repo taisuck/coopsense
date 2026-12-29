@@ -36,6 +36,7 @@ app/
 
 - OpenAPI 스펙(`docs/openapi*.yml`)의 항목(tag)마다 `routers/` 아래에 폴더를 하나씩 만든다.
 - 폴더 이름은 tag 이름을 따르고, `-`는 `_`로 바꾼다. (예: `admin-users` → `admin_users`)
+- 예외: `routers/mcp/`는 OpenAPI에 없는 MCP 엔드포인트(`/api/v1/mcp`)다. 계약의 원본은 `docs/mcp.md`이고, MCP SDK는 `server.py`에서만 쓴다.
 - 항목과 관련된 코드는 모두 해당 폴더 안에 둔다.
 - `router.py`는 반드시 만들고, 나머지 파일은 필요할 때만 만든다.
 - 여러 항목이 함께 쓰는 코드는 주로 담당하는 항목의 폴더에 두고 import해서 쓴다. (예: `User` 모델은 `auth/models.py`)
@@ -72,6 +73,7 @@ app/
   - 접속: `VM_URL`(기본 주소만, 기본값 `http://localhost:8428`. 계정을 넣으면 앱이 뜨지 않는다), `VM_USERNAME`/`VM_PASSWORD`(HTTP Basic 계정, `VM_USERNAME`을 비우면 인증 없이 호출), `VM_TIMEOUT_SECONDS`(요청 하나가 VM을 기다리는 전체 시간, 기본 5초, 넘으면 503)
   - 장 시각: `STOCK_MARKET_OPEN`, `STOCK_MARKET_CLOSE`(KST, 기본 09:00~15:30). stock-agent의 `market.open`/`close`와 같아야 하고, 차이가 500분을 넘으면 앱이 뜨지 않는다.
   - 앱 시작 때 VM에 접속하지 않는다. VM에 접속하지 못하면 시세 API만 503이다.
+- 시세 MCP(`app/routers/mcp/`)는 API 키(`stocks:read`)로 접속한다. `MCP_ALLOWED_HOSTS`(접속을 허용할 호스트 이름, 쉼표로 구분)를 비우면 `localhost`와 `127.0.0.1`로만 접속할 수 있다. 자세한 내용은 `docs/mcp.md`
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
@@ -88,6 +90,7 @@ app/
 - RAG(원격 Chroma, Ollama) 구성: @docs/rag.md
 - 채팅 MQTT 알림과 Mosquitto 운영: @docs/mqtt.md
 - 시세 조회(VictoriaMetrics) 설계: @docs/stock-prices.md
+- 시세 MCP 설계와 접속 방법: `docs/mcp.md`
 - 개발계 배포와 API 베이스 이미지: @docs/deploy.md
 - API 설계 규칙(비동기 접수, 커서 페이징, 오류 코드): @docs/api.md
 - 기획서와 화면 명세: `docs/prd/`, `docs/ui/` (예: `49-mqtt-async-chat.md`)
