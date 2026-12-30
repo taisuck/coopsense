@@ -32,6 +32,8 @@ os.environ.update(
     ALLOWED_ORIGINS='["http://localhost:3000"]',
     COOKIE_SECURE="true",
     # 테스트 로그가 실제 logs/ 폴더에 섞이지 않게 임시 폴더에 남긴다.
+    # 앱의 INFO 로그가 DB의 로그 수를 세는 시험에 섞이지 않게 한다.
+    LOG_LEVEL="WARNING",
     LOG_DIR=tempfile.mkdtemp(prefix="coopsense-test-logs-"),
     # 채팅. 실제 브로커에는 접속하지 않는다 (아래 mqtt 픽스처가 가짜로 바꾼다).
     LLM_TIMEOUT_SECONDS="600",

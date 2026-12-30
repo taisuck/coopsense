@@ -18,6 +18,7 @@ from fastapi import Depends
 from app.core.config import settings
 from app.core.log_entry import FileOnly
 from app.core.rag_chain import rag_chain
+from app.core.timed_llm import llm_message_id
 from app.routers.chat import followup, stock_answer
 from app.routers.chat.broker import MqttPublisher, publisher, user_topic
 from app.routers.chat.models import PENDING_STATUSES, ChatErrorCode, ChatMessage
@@ -108,7 +109,10 @@ class ChatWorker:
         """질문 하나를 처리한다. 다른 작업이 이미 가져간 질문이면 아무것도 하지 않는다."""
         message = await self.messages.claim(message_id)
         if message is None:
+            logger.debug("이미 다른 작업이 가져간 질문 id=%s", message_id)
             return
+        logger.debug("채팅 처리 시작 id=%s", message_id)
+        llm_message_id.set(message_id)
         self.notify(message)
 
         asked = followup.Asked(message.question)

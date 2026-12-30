@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
 from ssl import SSLContext
+from time import perf_counter
 from typing import Annotated, Any, Literal
 
 import httpx
@@ -382,6 +383,7 @@ class StockPriceRepository:
         """VM을 호출하고 시계열 목록을 돌려준다. 원인은 로그에만 남긴다."""
         # nocache=1이 없으면 VM이 start/end를 옮겨 칸 경계가 KST와 어긋난다.
         data |= {"nocache": "1", "timeout": f"{settings.vm_timeout_seconds:g}s"}
+        started = perf_counter()
         try:
             response = await self.client.post(
                 f"{settings.vm_url}/api/v1/{path}", data=data
@@ -397,6 +399,12 @@ class StockPriceRepository:
             else:
                 result = body.data.result
                 if all(label in s.metric for s in result for label in labels):
+                    logger.debug(
+                        "VM %s 조회 시계열=%d ms=%d",
+                        path,
+                        len(result),
+                        (perf_counter() - started) * 1000,
+                    )
                     return result
         logger.warning(
             "VM %s 오류 응답: %s %.500s",

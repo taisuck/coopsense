@@ -51,7 +51,7 @@ export default function LogsPage() {
     <>
       <PageHeader
         title="로그"
-        description="API의 경고와 오류를 최근 30일까지 보여줍니다"
+        description="API의 로그를 최근 30일까지 보여줍니다"
         actions={
           <Button
             variant="outline-primary"

@@ -103,6 +103,7 @@ def build_llm() -> BaseChatModel:
         update={
             "num_ctx": settings.chat_stock_num_ctx,
             "num_predict": MAX_ANSWER_TOKENS,
+            "tags": ["시세"],
         }
     )
 

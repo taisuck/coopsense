@@ -56,7 +56,7 @@ flowchart TB
 | `api` | REST API, 인증, 채팅 워커(문서 질문은 RAG, 시세 질문은 자기 자신의 시세 MCP), 시세 MCP. 프로세스 하나로 실행한다 | [app/CLAUDE.md](../app/CLAUDE.md), [chat-stock.md](chat-stock.md) |
 | MCP 클라이언트 | 사용자 PC의 Claude Code 등. API 키로 관심 종목의 시세를 조회한다 | [mcp.md](mcp.md) |
 | `stock-agent` | 장 중에 관심 종목의 현재가를 주기적으로 모은다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md) |
-| MongoDB | 사용자, 관심 종목, API 키, 채팅 기록, `api`의 경고와 오류 로그(30일, 예외 원문 제외) | [database.md](database.md), [admin-logs.md](admin-logs.md) |
+| MongoDB | 사용자, 관심 종목, API 키, 채팅 기록, `api`의 로그(30일, 예외 원문 제외) | [database.md](database.md), [admin-logs.md](admin-logs.md) |
 | Mosquitto | 채팅 결과를 브라우저에 알린다 | [mqtt.md](mqtt.md) |
 | Chroma, Ollama | 문서 검색과 답변 생성 | [rag.md](rag.md) |
 | VictoriaMetrics | 주식 시세 저장. `stock-agent`가 기록하고 `api`가 읽는다 | [stock-agent/CLAUDE.md](../stock-agent/CLAUDE.md), [stock-prices.md](stock-prices.md) |

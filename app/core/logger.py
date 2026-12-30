@@ -85,19 +85,19 @@ def setup_logging(level: str, log_dir: str | Path) -> None:
     console_handler.set_name("coopsense-console")
 
     # 예외 원문은 빼고 저장한다. 앱이 DB에 연결할 때까지는 대기열에 쌓인다.
-    db_handler = LogStoreHandler(log_store)
+    app_level = logging.getLevelNamesMapping()[level.upper()]
+    db_handler = LogStoreHandler(log_store, app_level)
     db_handler.set_name("coopsense-db")
 
     root = logging.getLogger()
     _replace_handlers(root, [console_handler, file_handler, db_handler])
-    app_level = logging.getLevelNamesMapping()[level.upper()]
     root.setLevel(max(app_level, logging.INFO))
     logging.getLogger(APP_LOGGER).setLevel(app_level)
 
     # uvicorn 로거는 콘솔 출력을 uvicorn이 이미 하므로 파일만 더한다.
     for name in UVICORN_LOGGERS:
         _replace_handlers(logging.getLogger(name), [file_handler])
-    # uvicorn.error도 여기로 전달된다. uvicorn.access는 INFO뿐이라 달지 않는다.
+    # uvicorn.error도 여기로 전달된다. uvicorn.access는 INFO뿐이고 외부의 INFO는 저장하지 않으므로 달지 않는다.
     _replace_handlers(logging.getLogger("uvicorn"), [db_handler])
 
 

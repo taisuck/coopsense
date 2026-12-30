@@ -82,12 +82,17 @@ class _LabelDict(dict[Any, Any]):
         return "<dict>"
 
 
+def is_app_logger(name: str) -> bool:
+    """우리 코드의 로거인지"""
+    return name == "app" or name.startswith("app.")
+
+
 def build_entry(record: logging.LogRecord) -> dict[str, Any]:
     """service_logs 문서에서 `_id`를 뺀 것. record는 읽기만 한다."""
     exc = _find_exception(record)
     info = request_info.get()
     request = None
-    if record.name == "app" or record.name.startswith("app."):
+    if is_app_logger(record.name):
         message = _message(record)
     elif (
         record.name == "uvicorn.error" and record.exc_info and exc is not None and info
@@ -113,7 +118,11 @@ def build_entry(record: logging.LogRecord) -> dict[str, Any]:
 def _level(levelno: int) -> str:
     if levelno >= logging.CRITICAL:
         return "CRITICAL"
-    return "ERROR" if levelno >= logging.ERROR else "WARNING"
+    if levelno >= logging.ERROR:
+        return "ERROR"
+    if levelno >= logging.WARNING:
+        return "WARNING"
+    return "INFO" if levelno >= logging.INFO else "DEBUG"
 
 
 def _cut(text: str, limit: int) -> str:

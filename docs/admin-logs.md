@@ -29,7 +29,7 @@ logger.warning(...) ─┬─▶ 콘솔, 파일 핸들러 (전과 같음)
 화면은 `manage/src/pages/logs/`에 있고, 메뉴는 "운영 › 로그"(`/operations/logs`)다.
 
 - `core/log_store.py`는 `app`에서 `core/log_entry.py`만, `core/log_entry.py`는 아무것도 import하지 않는다. 저장 함수는 lifespan이 넘긴다(7장). DB 접근은 `LogRepository`에만 있다.
-- 새 패키지와 환경 변수는 없다. 상한과 간격은 코드 상수다.
+- 저장 기준은 환경 변수 `LOG_LEVEL`이다(7장). 상한과 간격은 코드 상수다. 새 패키지는 없다.
 
 ## 2. 원문 분리
 
@@ -115,7 +115,7 @@ class FileOnly:
 ```
 
 - 필드 표와 인덱스는 `docs/database.md`에 있다.
-- `level`은 숫자로 정한다. 50 이상은 CRITICAL, 40 이상은 ERROR, 나머지는 WARNING이다.
+- `level`은 숫자로 정한다. 50 이상은 CRITICAL, 40 이상은 ERROR, 30 이상은 WARNING, 20 이상은 INFO, 나머지는 DEBUG다.
 - `occurred_at`은 `record.created`를 UTC로 바꾼 값이다. 파일 로그와 1/1000초까지 같다.
 - **크기**: 보통 1~3KB다. 모든 항목이 상한까지 차도 50KB 안이다 (한글 1,000자 약 3KB, 위치 30개 × 최대 약 1.2KB, 나머지). MongoDB의 한 문서 상한 16MB와 거리가 멀다.
 
@@ -204,7 +204,7 @@ class RequestInfoMiddleware:
 
 ## 6. 대기열과 저장 작업
 
-상수 (`log_store.py`): `QUEUE_LIMIT = 1000`, `POLL_SECONDS = 1`, `RETRY_SECONDS = 5`, `REPORT_SECONDS = 60`, `STOP_TIMEOUT_SECONDS = 5`
+상수 (`log_store.py`): `QUEUE_LIMIT = 1000`, `LOW_LEVEL_LIMIT = 500`, `POLL_SECONDS = 1`, `RETRY_SECONDS = 5`, `REPORT_SECONDS = 60`, `STOP_TIMEOUT_SECONDS = 5`
 
 ### 6.1 넣기
 
@@ -213,6 +213,7 @@ class RequestInfoMiddleware:
   - 남는 경우: ObjectId를 만들 때 pymongo도 자기 잠금(`Lock`)을 잠깐 쓴다. 바로 그 안에서 메모리 정리가 로그를 남기면 멈출 수 있다. 아주 드물다. 코드만 보고 짐작한 것이고 재현하지는 않았다 **[추정]**.
 - 잠금 안에서 `가득 찼는지 확인 → ObjectId 만들기 → 뒤에 붙이기`를 한 번에 한다. 그래서 대기열의 순서와 ID의 순서가 같다.
 - 가득 찼으면 새 로그를 버리고 버린 수만 센다.
+- INFO와 DEBUG는 대기열에 500건이 있으면 버린다. DB가 멈춘 동안 INFO가 자리를 다 채워 경고와 오류가 버려지는 일을 막는다 (#111).
 - 넣지 않는 로거: `app.core.log_store`, `pymongo`와 `pymongo.*`. 핸들러의 맨 앞에서 거른다.
 - `emit`에서 예외가 나면 `Handler.handleError`에 맡긴다. 표준 오류에만 찍히고 요청에는 영향이 없다.
 
@@ -247,7 +248,7 @@ async def _run(self) -> None:
 - **한 건씩** 저장한다. 묶음 저장보다 느리지만 나쁜 한 건을 가려내기 쉽다. `DuplicateKeyError`는 `WriteError`의 하위 클래스라 먼저 잡는다 **[사실]**.
 - 맨 앞 한 건은 저장이 끝날 때까지 대기열에 있다. 다시 시도할 때 같은 `_id`를 쓰므로 두 건이 되지 않는다.
 - 버리는 한 건: 만들 수 없는 문서(`bson`의 오류, `DocumentTooLarge`)와 서버가 그 문서를 거절한 `WriteError`. 이 수는 "버린 수"에 넣지 않는다. 알림까지 거절되면 알림이 끝없이 생기기 때문이다.
-- **버린 수 알리기**: `_head()`에서 대기열이 비었고 버린 수가 있으면, `저장하지 못한 로그 N건`을 WARNING 한 건으로 대기열에 넣고 수를 0으로 한다. 로거 이름은 `app.core.log_store`, 시각은 그때다. 다른 로그와 같은 길로 저장된다.
+- **버린 수 알리기**: `_head()`에서 대기열이 비었고 버린 수가 있으면, `저장하지 못한 로그 N건`을 WARNING 한 건으로 대기열에 넣고 수를 0으로 한다. 로거 이름은 `app.core.log_store`, 시각은 그때다. 다른 로그와 같은 길로 저장된다. 핸들러를 거치지 않으므로 `LOG_LEVEL=ERROR`여도 저장된다. 버린 수에는 INFO와 DEBUG도 들어 있다.
 - `_report`는 `log_store` 로거의 WARNING으로 원문, 대기 수, 버린 수를 파일과 콘솔에 남긴다. 종류를 가리지 않고 모두 합쳐 1분에 한 번이다. 그래서 실패를 알린 지 1분이 안 되어 종료하면, 종료 때의 실패는 파일에 따로 남지 않는다. 시간은 `time.monotonic()`으로 잰다.
 - 드라이버는 서버를 최대 30초 기다린 뒤 실패를 알린다(기본값). MongoDB가 멈추면 실제 재시도 간격은 약 35초까지 늘어난다.
 
@@ -300,7 +301,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 ### 핸들러 달기
 
-- `setup_logging`은 이름이 `coopsense-db`인 `LogStoreHandler`(수준 WARNING) 하나를 만들어 **root와 `uvicorn`** 로거에 단다. `uvicorn.error`는 `uvicorn`으로 전달되고, `uvicorn`은 root로 전달하지 않는다 **[사실]**. `uvicorn.access`는 INFO뿐이라 달지 않는다.
+- `setup_logging`은 이름이 `coopsense-db`인 `LogStoreHandler`(수준은 `LOG_LEVEL`) 하나를 만들어 **root와 `uvicorn`** 로거에 단다. `uvicorn.error`는 `uvicorn`으로 전달되고, `uvicorn`은 root로 전달하지 않는다 **[사실]**. `uvicorn.access`는 INFO뿐이고 외부의 INFO는 저장하지 않으므로 달지 않는다.
+- **저장 기준** (#111): 콘솔과 파일처럼 `LOG_LEVEL`을 따른다. 기본값이 `INFO`이므로 INFO도 저장한다.
+
+  | 로거 | DB에 저장하는 수준 |
+  | ---- | ------------------ |
+  | 우리 코드 (`app.*`) | `LOG_LEVEL` 이상 |
+  | 외부 라이브러리 | `LOG_LEVEL`과 WARNING 중 높은 쪽 이상. 문장을 저장하지 않으므로(2.3) INFO를 넣으면 같은 안내 문장만 쌓인다 |
+
+- INFO와 DEBUG에도 2장의 규칙이 그대로 적용된다. 서버 폴더(`log_dir`)와 MQTT 브로커 주소를 찍는 INFO 두 곳을 `FileOnly`로 감쌌다.
+- DEBUG 로그: 채팅 처리 시작, 이미 가져간 질문, MQTT 알림 발송, VM 조회 시간, LLM 응답 시간. 시간과 건수만 있고 질문, 답변, 쿼리는 없다.
+- **LLM 응답 시간**: `core/timed_llm.py`의 `TimedChatOllama`가 호출마다 `LLM 응답 id=… 용도=… 시간=…초 결과=… 입력토큰=… 출력토큰=…`을 남긴다. 용도는 문서, 이어 묻기, 시세다. 문서 검색 시간은 들어가지 않는다. 시간 초과는 `결과=CancelledError`로 남는다.
 - 두 번 부르면 `_replace_handlers`가 이름으로 찾아 바꿔 끼운다. 대기열은 핸들러가 아니라 전역 `log_store`에 있어 내용이 남는다.
 
 ### 시험에서의 격리
@@ -316,7 +327,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 | 매개변수 | 형식 | 규칙 |
 | -------- | ---- | ---- |
-| `level` | WARNING, ERROR, CRITICAL | 하나만. 생략하면 전체 |
+| `level` | DEBUG, INFO, WARNING, ERROR, CRITICAL | 하나만. 생략하면 전체 |
 | `date_from`, `date_to` | `YYYY-MM-DD` | 한국 날짜. `date_to`도 포함한다. 한쪽만 보내도 된다. 2000-01-01~2099-12-31 |
 | `q` | 문자열 | 앞뒤 공백을 뗀 뒤 100자까지. 비면 조건이 없는 것이다 |
 | `before` | ObjectId | 이 ID보다 오래된 로그만 |
@@ -371,7 +382,7 @@ uvicorn 시험은 시험 안에서 서버를 띄운다. `uvicorn.Config`의 기�
 
 **저장**
 
-1. 앱을 띄우고 WARNING, ERROR, INFO를 남기면 앞의 둘만 3장의 모양으로 저장된다. `ServiceLog`로 읽을 수 있다. (1)
+1. `LOG_LEVEL=WARNING`으로 앱을 띄우고 WARNING, ERROR, INFO를 남기면 앞의 둘만 3장의 모양으로 저장된다. `ServiceLog`로 읽을 수 있다. (1)
 2. 실제 uvicorn에서 처리하지 못한 예외를 `?secret=...`과 함께 낸다. 한 건이고 메서드, 경로, 종류, 위치가 있으며 쿼리는 없다. 응답은 500이고 파일에 원문이 있다. (2, 3)
 3. 응답을 시작한 뒤의 예외와 `/api/v1/mcp`의 예외도 한 건이다. 200자가 넘는 경로는 줄어든다. (2)
 4. `setup_logging`을 두 번 불러도 한 건이다. (4)

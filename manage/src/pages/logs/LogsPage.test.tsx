@@ -91,6 +91,19 @@ describe('LogsPage', () => {
     )
   })
 
+  it('3-2. INFO와 DEBUG도 보여주고 고를 수 있다', async () => {
+    const { requests } = setup(page([makeLog(2, { level: 'INFO' }), makeLog(1, { level: 'DEBUG' })]))
+    const { user } = renderRoute(PATH)
+    expect(within(await logButton('로그 문장 2')).getByText('INFO')).toBeInTheDocument()
+    expect(within(await logButton('로그 문장 1')).getByText('DEBUG')).toBeInTheDocument()
+
+    const select = screen.getByLabelText('수준')
+    const names = within(select).getAllByRole('option').map((o) => o.textContent)
+    expect(names).toEqual(['전체', 'DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'])
+    await user.selectOptions(select, 'INFO')
+    await waitFor(() => expect(requests().at(-1)).toEqual({ level: 'INFO', limit: '50' }))
+  })
+
   it('3-1. 늦게 온 앞 조건의 응답이 새 목록을 덮지 않는다', async () => {
     setup(({ url }) => page([makeLog(url.searchParams.has('level') ? 2 : 1)]))
     // 조건이 없는 첫 요청의 응답만 붙잡아 둔다. 취소 신호도 따르지 않게 한다.

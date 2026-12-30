@@ -83,7 +83,7 @@ app/
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
-  - WARNING 이상은 MongoDB의 `service_logs`에도 30일 동안 남고 관리자 화면에 보인다. 예외 원문, 외부 응답, 사용자 내용, 접속 정보가 DB에 들어가면 안 된다.
+  - 이 로그는 MongoDB의 `service_logs`에도 30일 동안 남고 관리자 화면에 보인다(외부 라이브러리는 WARNING 이상만). 예외 원문, 외부 응답, 사용자 내용, 접속 정보가 DB에 들어가면 안 된다.
   - 원문은 `FileOnly(값)`(`app/core/log_entry.py`)으로 감싸거나 예외 객체를 `%s`, `%r`의 인자로 넘긴다. f-string이나 `str(exc)`로 문장에 넣지 않는다. DB에 그대로 저장된다.
 
 ## 주의사항
