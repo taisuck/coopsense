@@ -1,4 +1,4 @@
-"""로그 설정. 콘솔과 날짜별 로그 파일에 함께 남긴다.
+"""로그 설정. 콘솔과 날짜별 로그 파일에 함께 남기고, WARNING 이상은 DB에도 저장한다.
 
 로그 파일은 `{log_dir}/coopsense-YYYY-MM-DD.log` (KST 기준 날짜)이고,
 날짜가 바뀌면 다음 기록부터 새 파일에 쓴다.
@@ -9,6 +9,9 @@ import logging
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+# 내부 모듈
+from app.core.log_store import LogStoreHandler, log_store
 
 # 한국은 서머타임이 없으므로 고정 오프셋으로 충분하다. (Windows에 tzdata가 없어도 동작)
 KST = timezone(timedelta(hours=9), "KST")
@@ -67,7 +70,7 @@ class DailyFileHandler(logging.FileHandler):
 
 
 def setup_logging(level: str, log_dir: str | Path) -> None:
-    """root 로거와 uvicorn 로거에 콘솔·날짜별 파일 핸들러를 단다.
+    """root 로거와 uvicorn 로거에 콘솔·날짜별 파일·DB 핸들러를 단다.
 
     여러 번 불러도 이전에 단 핸들러를 바꿔 끼우므로 중복 기록되지 않는다.
     """
@@ -81,8 +84,12 @@ def setup_logging(level: str, log_dir: str | Path) -> None:
     console_handler.setFormatter(formatter)
     console_handler.set_name("coopsense-console")
 
+    # 예외 원문은 빼고 저장한다. 앱이 DB에 연결할 때까지는 대기열에 쌓인다.
+    db_handler = LogStoreHandler(log_store)
+    db_handler.set_name("coopsense-db")
+
     root = logging.getLogger()
-    _replace_handlers(root, [console_handler, file_handler])
+    _replace_handlers(root, [console_handler, file_handler, db_handler])
     app_level = logging.getLevelNamesMapping()[level.upper()]
     root.setLevel(max(app_level, logging.INFO))
     logging.getLogger(APP_LOGGER).setLevel(app_level)
@@ -90,6 +97,8 @@ def setup_logging(level: str, log_dir: str | Path) -> None:
     # uvicorn 로거는 콘솔 출력을 uvicorn이 이미 하므로 파일만 더한다.
     for name in UVICORN_LOGGERS:
         _replace_handlers(logging.getLogger(name), [file_handler])
+    # uvicorn.error도 여기로 전달된다. uvicorn.access는 INFO뿐이라 달지 않는다.
+    _replace_handlers(logging.getLogger("uvicorn"), [db_handler])
 
 
 def _replace_handlers(logger: logging.Logger, handlers: list[logging.Handler]) -> None:

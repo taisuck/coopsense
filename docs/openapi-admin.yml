@@ -3,7 +3,7 @@ info:
   title: coopsense Admin API
   version: 0.1.0
   description: |
-    관리자 페이지의 회원 관리와 API 키 관리 API.
+    관리자 페이지의 회원 관리, API 키 관리, 로그 조회 API.
     모든 엔드포인트는 로그인한 **admin 권한** 사용자만 호출할 수 있다.
     - 인증 실패: 401, 권한 부족(role != admin): 403
     - 쿠키 인증이므로 변경 요청(POST/PATCH/DELETE)에는 CSRF 방어(Origin 검증 등)가 필요하다.
@@ -17,6 +17,8 @@ tags:
     description: 회원 조회, 수정, 상태 관리
   - name: admin-api-keys
     description: 전체 API 키 조회와 강제 폐기
+  - name: admin-logs
+    description: "API의 경고와 오류 조회 (#59). 설계는 docs/admin-logs.md"
 
 security:
   - accessCookie: []
@@ -279,6 +281,63 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
               example: { detail: API 키를 찾을 수 없습니다. }
 
+  /admin/logs:
+    get:
+      tags: [admin-logs]
+      operationId: adminListLogs
+      summary: 로그 조회
+      description: |
+        API에서 생긴 WARNING 이상의 로그를 최신순(`id` 내림차순)으로 반환한다. 30일이 지난 로그는 자동으로 지워진다.
+        - 조건은 모두 생략할 수 있고 함께 적용된다.
+        - 다음 페이지는 `before`에 `next_before`를 넣어 받는다.
+        - 각 항목에 상세까지 모두 들어 있다. 예외 원문은 저장하지 않으므로 들어 있지 않다.
+        - API 키로는 조회할 수 없다 (401).
+      parameters:
+        - name: level
+          in: query
+          description: 이 수준만. 생략하면 전체
+          schema: { $ref: "#/components/schemas/LogLevel" }
+        - name: date_from
+          in: query
+          description: |
+            시작일 (한국 날짜, 포함). `YYYY-MM-DD`만 받는다. 2000-01-01부터 2099-12-31까지.
+            `date_to`보다 늦으면 422다.
+          schema: { type: string, format: date, examples: ["2026-12-29"] }
+        - name: date_to
+          in: query
+          description: 종료일 (한국 날짜, 그날 전체를 포함). 형식과 범위는 `date_from`과 같다.
+          schema: { type: string, format: date, examples: ["2026-12-30"] }
+        - name: q
+          in: query
+          description: |
+            문장, 로거 이름, 예외 종류(원인 포함), 경로의 부분 일치 검색. 대소문자를 구분하지 않고 특수문자도 글자 그대로 찾는다.
+            앞뒤 공백은 떼며, 남은 글이 없으면 조건이 없는 것으로 본다. NUL 글자가 있으면 422다.
+          schema: { type: string, maxLength: 100 }
+        - name: before
+          in: query
+          description: 이 ID보다 오래된 로그만. 생략하면 가장 최신부터
+          schema: { $ref: "#/components/schemas/ObjectId" }
+        - name: limit
+          in: query
+          description: 한 페이지 개수
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: 로그 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: 로그를 읽는 중 DB 오류
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                detail: 로그를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.
+
 components:
   securitySchemes:
     accessCookie:
@@ -488,6 +547,115 @@ components:
         total: { type: integer, minimum: 0 }
         offset: { type: integer }
         limit: { type: integer }
+
+    LogLevel:
+      type: string
+      enum: [WARNING, ERROR, CRITICAL]
+
+    LogLocation:
+      type: object
+      description: 코드 위치. 서버의 전체 경로는 넣지 않는다.
+      required: [file, line, function]
+      properties:
+        file:
+          type: string
+          maxLength: 200
+          description: 프로젝트나 패키지부터 적은 파일
+          examples: [app/routers/chat/worker.py]
+        line: { type: integer, minimum: 0 }
+        function: { type: string, maxLength: 100 }
+
+    LogException:
+      type: object
+      description: 예외의 종류와 위치. 예외 문구는 없다.
+      required: [type, causes, frames, omitted_frames]
+      properties:
+        type: { type: string, maxLength: 200, examples: [httpx.ConnectError] }
+        causes:
+          type: array
+          maxItems: 5
+          description: 원인으로 이어진 예외의 종류. 바로 앞 원인이 처음이다. 없으면 빈 목록
+          items: { type: string, maxLength: 200 }
+        frames:
+          type: array
+          maxItems: 30
+          description: 예외가 지나온 위치. 호출한 순서이며 **예외가 난 곳이 마지막**이다.
+          items: { $ref: "#/components/schemas/LogLocation" }
+        omitted_frames:
+          type: integer
+          minimum: 0
+          description: 가운데에서 줄인 위치의 수. 0이면 줄이지 않았다. 줄였으면 처음 5개와 마지막 25개가 있다.
+
+    LogRequest:
+      type: object
+      required: [method, path]
+      properties:
+        method: { type: string, maxLength: 20, examples: [GET] }
+        path:
+          type: string
+          maxLength: 200
+          description: 실제 경로. 쿼리 문자열은 없다.
+          examples: [/api/v1/stock-prices/history]
+
+    LogRead:
+      type: object
+      required:
+        [
+          id,
+          source,
+          level,
+          occurred_at,
+          logger,
+          message,
+          location,
+          exception,
+          request,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/ObjectId" }
+        source:
+          type: string
+          description: 로그를 남긴 서비스. 지금은 `api` 하나이며 나중에 늘어날 수 있다.
+          examples: [api]
+        level: { $ref: "#/components/schemas/LogLevel" }
+        occurred_at:
+          type: string
+          format: date-time
+          description: 로그가 생긴 시각 (UTC, 1/1000초까지)
+        logger:
+          { type: string, maxLength: 200, examples: [app.routers.chat.worker] }
+        message:
+          type: string
+          maxLength: 1000
+          description: 원문을 뺀 문장. HTML로 해석하지 않는다.
+        location:
+          description: 로그를 남긴 위치
+          $ref: "#/components/schemas/LogLocation"
+        exception:
+          description: 예외가 없으면 null
+          oneOf:
+            - $ref: "#/components/schemas/LogException"
+            - type: "null"
+        request:
+          description: 처리하지 못한 예외에만 있다. 그 밖에는 null
+          oneOf:
+            - $ref: "#/components/schemas/LogRequest"
+            - type: "null"
+
+    LogPage:
+      type: object
+      required: [items, has_more, next_before]
+      properties:
+        items:
+          type: array
+          description: 최신순
+          items: { $ref: "#/components/schemas/LogRead" }
+        has_more: { type: boolean, description: 더 오래된 로그가 있는지 }
+        next_before:
+          description: 다음 요청의 `before` 값. `has_more`가 false면 null
+          oneOf:
+            - $ref: "#/components/schemas/ObjectId"
+            - type: "null"
 
     Error:
       type: object

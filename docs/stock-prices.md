@@ -41,7 +41,7 @@ STOCK_MARKET_CLOSE=15:30
 - `POST {VM_URL}/api/v1/query`와 `POST {VM_URL}/api/v1/query_range`만 쓴다. 인자는 form 본문으로 보낸다 (URL 길이 제한을 피하고 쿼리가 요청 로그에 남지 않는다). `export`는 1년 원본 전체를 받아야 해서 쓰지 않는다.
 - 모든 호출에 `nocache=1`과 `timeout={VM_TIMEOUT_SECONDS}s`를 붙인다. `nocache=1`이 없으면 **[문서]** 50지점 이상의 범위 조회에서 start/end를 step의 배수(UTC 기준)로 옮긴다. 1일 간격이면 칸 경계가 KST 0시가 아닌 09:00이 된다. 즉시 조회도 최신 약 30초(`-search.latencyOffset`)를 뒤로 밀 수 있다.
 - API 요청 하나의 모든 호출을 `asyncio.timeout(VM_TIMEOUT_SECONDS)` 하나로 감싼다.
-- 연결 실패, 시간 초과, 2xx가 아닌 응답(VM의 401 포함), JSON이 아니거나 `status != "success"`인 응답, 결과 모양이 다른 응답(필드나 필요한 라벨이 없음, 시각이 범위를 벗어남)이면 `ServiceUnavailableError`(503). 원인은 로그에만 남기고 비밀번호는 남기지 않는다.
+- 연결 실패, 시간 초과, 2xx가 아닌 응답(VM의 401 포함), JSON이 아니거나 `status != "success"`인 응답, 결과 모양이 다른 응답(필드나 필요한 라벨이 없음, 시각이 범위를 벗어남)이면 `ServiceUnavailableError`(503). 원인은 서버 로그 파일에만 남기고 비밀번호는 남기지 않는다.
 - 즉시 조회의 `time`은 초 단위로 올림한다. 내림하면 방금 들어온 표본(소수 초)이 빠질 수 있다.
 - 쿼리에는 형식 검사를 통과한 코드만 넣는다. 코드 문자가 `[0-9A-Z]`뿐이라 정규식 이스케이프가 필요 없다. 코드가 0개면 호출하지 않는다 (`code=~""`는 의도와 다른 시계열을 찾는다).
 

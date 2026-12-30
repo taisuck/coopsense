@@ -22,6 +22,7 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 
 - 한 사용자가 여러 소셜 계정(구글, 카카오 등)을 연결할 수 있으므로 `identities`를 분리한다.
 - 모든 연결은 reference 방식이다. 컬렉션 간 embed는 사용하지 않는다.
+- `service_logs`는 다른 컬렉션을 참조하지 않는다.
 
 ## users
 
@@ -220,7 +221,7 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 | 생성 → `queued`               | `pending=true`, `answer=null`, `sources=[]`, `error_code=null`, `started_at=null`, `completed_at=null`                  |
 | `queued` → `processing`       | `find_one_and_update({_id, status: "queued"}, {status: "processing", started_at: now})`. 갱신 결과가 없으면 처리하지 않는다 (중복 처리 방지) |
 | `processing` → `completed`    | `{_id, status: "processing"}` 조건. `answer`, `sources`, `completed_at=now`, `pending=false`                            |
-| `processing` → `failed`       | `{_id, status: "processing"}` 조건. `error_code`, `completed_at=now`, `pending=false`. 오류 원문은 로그에만 남긴다       |
+| `processing` → `failed`       | `{_id, status: "processing"}` 조건. `error_code`, `completed_at=now`, `pending=false`. 오류 원문은 이 문서에도 `service_logs`에도 저장하지 않는다 |
 | 시작 시 `processing` → `failed` | `error_code=server_restarted`, `completed_at=now`, `pending=false`                                                   |
 
 - `completed`, `failed`는 끝 상태다. 다시 바뀌지 않는다. "다시 질문"은 새 문서를 만든다.
@@ -275,6 +276,46 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 - 한 사용자의 계정이 `MQTT_CLIENTS_PER_USER`개를 넘으면 가장 오래된 것부터 브로커와 이 컬렉션에서 지운다.
 - 회원 삭제·비활성화 시 그 사용자의 계정을 모두 브로커에서 지우고 문서도 지운다 (PRD F-S2, F-S7). 사용자 역할(role) `coopsense-user-{userId}`는 회원 삭제 때만 지운다.
 
+## service_logs
+
+> #59에서 추가.
+
+API의 WARNING 이상 로그. 관리자 페이지에서 조회한다. 모델은 `app/routers/admin_logs/models.py`의 `ServiceLog`. 저장 방법은 `docs/admin-logs.md`.
+
+| 필드                       | 타입                                       | 필수 | 설명                                                                        |
+| -------------------------- | ------------------------------------------ | ---- | --------------------------------------------------------------------------- |
+| `_id`                      | ObjectId                                   | O    | 로그를 대기열에 넣을 때 만든다. 최신순 정렬과 커서(`before`)로 쓴다         |
+| `source`                   | string                                     | O    | 로그를 남긴 서비스. 지금은 `api` 하나                                       |
+| `level`                    | `"WARNING"` \| `"ERROR"` \| `"CRITICAL"`   | O    | 수준                                                                        |
+| `occurred_at`              | datetime                                   | O    | 로그가 생긴 시각 (저장한 시각이 아님). TTL 기준                             |
+| `logger`                   | string                                     | O    | 로거 이름. 200자까지                                                        |
+| `message`                  | string                                     | O    | 원문을 뺀 문장. 1,000자까지                                                 |
+| `location`                 | object                                     | O    | 로그를 남긴 위치. `file`(200자까지), `line`(int), `function`(100자까지)     |
+| `exception`                | object \| null                             |      | 예외가 없으면 null                                                          |
+| `exception.type`           | string                                     | O    | 예외 종류. 200자까지                                                        |
+| `exception.causes`         | string[]                                   | O    | 원인이 된 예외의 종류. 바로 앞 원인부터 5개까지                             |
+| `exception.frames`         | object[]                                   | O    | 예외가 지나온 위치 (`location`과 같은 모양). 예외가 난 곳이 마지막. 30개까지 |
+| `exception.omitted_frames` | int                                        | O    | 가운데에서 줄인 위치의 수 (기본 0)                                          |
+| `request`                  | object \| null                             |      | 처리하지 못한 예외에만 있다. `method`(20자까지), `path`(200자까지)          |
+| `schema_version`           | int                                        | O    | 스키마 버전 (현재 1)                                                        |
+
+`exception.*`의 필수 표시는 `exception`이 있을 때의 것이다.
+
+**인덱스**
+
+| 키            | 옵션                                                               | 이유                                          |
+| ------------- | ------------------------------------------------------------------ | --------------------------------------------- |
+| `_id`         | 기본                                                               | 최신순 정렬과 `before` 커서                   |
+| `occurred_at` | TTL (`expireAfterSeconds=2592000`, 30일), 이름 `occurred_at_ttl`   | 30일 지난 로그 자동 삭제. 기간 필터에도 쓴다  |
+
+- 수준과 검색어의 인덱스는 만들지 않는다. 30일치가 수만 건 정도로 예상되어 훑어도 된다. 부분 일치 검색은 인덱스의 도움을 거의 받지 못한다.
+- TTL 값은 `chat_messages`처럼 코드 상수로 둔다.
+
+**규칙**
+
+- **예외 원문, 외부 서비스의 응답, 질문과 답변, 이름, 이메일, 접속 정보는 저장하지 않는다.** 회원, 메시지, API 키의 내부 ID는 저장할 수 있다.
+- 바꾸거나 지우는 API는 없다. 회원을 삭제해도 로그는 지우지 않고 TTL로만 지운다.
+
 ## 설계 원칙
 
 - 새 필드는 기본값이 있는 선택 필드로 추가해 기존 문서와 호환시킨다.
@@ -291,3 +332,4 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 | 2026-12-04 | users.disabled_reason, refresh_tokens.user_id 인덱스 추가 | 1              |
 | 2026-12-10 | api_keys 컬렉션 추가                                      | 1              |
 | 2026-12-21 | chat_messages, mqtt_clients 컬렉션 추가 (#49)             | 1              |
+| 2026-12-30 | service_logs 컬렉션 추가 (#59)                            | 1              |

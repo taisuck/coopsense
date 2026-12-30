@@ -44,6 +44,10 @@ const MENU: { group: string; items: MenuItem[] }[] = [
       { to: ROUTES.apiKeys, label: 'API 키 관리', icon: 'key' },
     ],
   },
+  {
+    group: '운영',
+    items: [{ to: ROUTES.logs, label: '로그', icon: 'journal-text' }],
+  },
 ]
 
 function MenuLinkItem({ item, indent = false }: { item: MenuLink; indent?: boolean }) {

@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.config import settings
 from app.core.exceptions import ConflictError, ServiceUnavailableError
+from app.core.log_entry import FileOnly
 from app.routers.auth.models import User, utc_now
 from app.routers.chat.broker import BrokerError, DynSecAdmin, DynSecDep, user_topic
 from app.routers.chat.models import ChatMessage, MqttClient
@@ -163,11 +164,15 @@ class MqttCredentialService:
         )
         role_error = _error(role_response)
         if role_error and "already exists" not in role_error.lower():
-            logger.warning("MQTT 역할 생성 실패 role=%s: %s", role, role_error)
+            logger.warning(
+                "MQTT 역할 생성 실패 role=%s: %s", role, FileOnly(role_error)
+            )
         client_error = _error(client_response)
         if client_error:
             logger.warning(
-                "MQTT 계정 생성 실패 username=%s: %s", username, client_error
+                "MQTT 계정 생성 실패 username=%s: %s",
+                FileOnly(username),
+                FileOnly(client_error),
             )
             raise ServiceUnavailableError(BROKER_MESSAGE)
 
@@ -276,13 +281,17 @@ class MqttCredentialService:
         for name, response in zip(usernames, responses[: len(usernames)], strict=True):
             error = _error(response)
             if error and not _is_missing(error):
-                logger.warning("MQTT 계정 삭제 실패 username=%s: %s", name, error)
+                logger.warning(
+                    "MQTT 계정 삭제 실패 username=%s: %s",
+                    FileOnly(name),
+                    FileOnly(error),
+                )
             else:
                 deleted.add(name)
         for role, response in zip(roles, responses[len(usernames) :], strict=True):
             error = _error(response)
             if error and not _is_missing(error):
-                logger.warning("MQTT 역할 삭제 실패 role=%s: %s", role, error)
+                logger.warning("MQTT 역할 삭제 실패 role=%s: %s", role, FileOnly(error))
         return deleted
 
     async def _execute(self, commands: list[dict[str, Any]]) -> list[dict[str, Any]]:

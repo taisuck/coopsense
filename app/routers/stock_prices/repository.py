@@ -17,6 +17,7 @@ from pydantic import BaseModel, FiniteFloat, ValidationError
 
 from app.core.config import settings
 from app.core.exceptions import ServiceUnavailableError
+from app.core.log_entry import FileOnly
 from app.core.logger import KST
 from app.routers.stock_prices.summary import Summary, merge
 
@@ -124,7 +125,7 @@ def _to_datetime(seconds: float) -> datetime:
     try:
         return datetime.fromtimestamp(round(seconds, 3), KST)
     except (OverflowError, ValueError, OSError) as exc:
-        logger.warning("VM 응답의 시각이 범위를 벗어남: %s", seconds)
+        logger.warning("VM 응답의 시각이 범위를 벗어남: %s", FileOnly(seconds, exc))
         raise ServiceUnavailableError(UNAVAILABLE_MESSAGE) from exc
 
 
@@ -398,6 +399,9 @@ class StockPriceRepository:
                 if all(label in s.metric for s in result for label in labels):
                     return result
         logger.warning(
-            "VM %s 오류 응답: %s %.500s", path, response.status_code, response.text
+            "VM %s 오류 응답: %s %.500s",
+            path,
+            response.status_code,
+            FileOnly(response.text),
         )
         raise ServiceUnavailableError(UNAVAILABLE_MESSAGE)

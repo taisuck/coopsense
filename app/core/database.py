@@ -4,6 +4,7 @@ from beanie import init_beanie
 from pymongo import AsyncMongoClient
 
 from app.core.config import settings
+from app.routers.admin_logs.models import ServiceLog
 from app.routers.api_keys.models import ApiKey
 from app.routers.auth.models import Identity, RefreshToken, User
 from app.routers.chat.models import ChatMessage, MqttClient
@@ -27,6 +28,7 @@ async def init_db() -> AsyncMongoClient[dict[str, Any]]:
             ApiKey,
             ChatMessage,
             MqttClient,
+            ServiceLog,
         ],
     )
     return client
