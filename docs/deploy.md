@@ -221,7 +221,7 @@ K 번호는 [chat-followup.md](chat-followup.md) 10장의 번호다. 결과는 �
 
 배포한 뒤 확인할 것:
 
-1. 관리자 화면의 "운영 › 로그"를 연다. 로그가 보이는지 본다. 배포 뒤에 난 경고와 오류만 있으므로, 처음에는 비어 있을 수 있다.
+1. 관리자 화면의 "운영 › 로그"를 연다. 로그가 보이는지 본다. 배포 뒤에 난 로그만 있다. `LOG_LEVEL`이 `INFO`나 `DEBUG`면 "coopsense API 시작"이 보인다.
 2. 문장에 예외 원문, 서버 주소, 계정 이름이 없는지 본다. `(서버 파일 참고)`나 `httpx.ConnectError` 같은 종류만 보여야 한다.
 3. 파일 로그가 배포 뒤에도 남는지 본다. 예외 원문은 파일에만 있기 때문이다. 배포 전 날짜의 파일이 있어야 한다.
 
@@ -232,6 +232,16 @@ docker compose -p coopsense exec -T api ls -l /srv/logs
 `LOG_DIR`을 따로 정하지 않았으면 파일은 `/srv/logs`에 있고, 이 폴더는 Docker 볼륨(`api-logs`)이다. 다른 값을 넣었다면 그 폴더를 본다.
 
 되돌리기: PR을 되돌리는 PR을 `main`에 병합하면 다시 배포된다. 파일 로그는 그대로다. 이미 저장된 DB 로그는 30일이 지나면 자동으로 지워진다. DB에 원문이 저장된 것을 발견했다면 되돌린 뒤 그 기록을 `service_logs`에서 직접 지운다. 화면에는 삭제 기능이 없다.
+
+### 로그 수준 (#111)
+
+DB에도 `LOG_LEVEL` 이상을 저장한다. 기본값은 `INFO`다. DEBUG 로그(LLM 응답 시간 등)를 보려면 서버의 `app.env`에서 `LOG_LEVEL=DEBUG`로 바꾸고 다시 배포한다. 로그가 많아지므로 확인한 뒤 되돌린다. `WARNING`으로 두면 #59처럼 경고와 오류만 저장하지만, 콘솔과 파일의 INFO도 함께 없어진다.
+
+#111만 되돌릴 때는 먼저 DB의 INFO와 DEBUG 로그를 지운다. 이전 코드는 이 수준을 몰라 로그 조회가 500이 된다.
+
+```javascript
+db.service_logs.deleteMany({ level: { $in: ["INFO", "DEBUG"] } })
+```
 
 자세한 내용은 [admin-logs.md](admin-logs.md)에 있다.
 

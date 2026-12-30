@@ -18,7 +18,7 @@ tags:
   - name: admin-api-keys
     description: 전체 API 키 조회와 강제 폐기
   - name: admin-logs
-    description: "API의 경고와 오류 조회 (#59). 설계는 docs/admin-logs.md"
+    description: "API의 로그 조회 (#59, #111). 설계는 docs/admin-logs.md"
 
 security:
   - accessCookie: []
@@ -287,7 +287,7 @@ paths:
       operationId: adminListLogs
       summary: 로그 조회
       description: |
-        API에서 생긴 WARNING 이상의 로그를 최신순(`id` 내림차순)으로 반환한다. 30일이 지난 로그는 자동으로 지워진다.
+        API의 로그를 최신순(`id` 내림차순)으로 반환한다. 저장하는 수준은 서버의 `LOG_LEVEL`이 정하고, 외부 라이브러리의 로그는 WARNING 이상만 있다. 30일이 지난 로그는 자동으로 지워진다.
         - 조건은 모두 생략할 수 있고 함께 적용된다.
         - 다음 페이지는 `before`에 `next_before`를 넣어 받는다.
         - 각 항목에 상세까지 모두 들어 있다. 예외 원문은 저장하지 않으므로 들어 있지 않다.
@@ -550,7 +550,7 @@ components:
 
     LogLevel:
       type: string
-      enum: [WARNING, ERROR, CRITICAL]
+      enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
 
     LogLocation:
       type: object

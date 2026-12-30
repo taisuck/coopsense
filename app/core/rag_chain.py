@@ -7,9 +7,9 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableParallel, RunnablePassthrough
 from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_ollama import ChatOllama
 
 from app.core.config import settings
+from app.core.timed_llm import TimedChatOllama
 
 # 원격 Chroma 접속. 만들 때 서버에 tenant와 database가 있는지 확인하므로,
 # 서버에 접속할 수 없으면 앱이 시작되지 않는다.
@@ -33,12 +33,13 @@ retriever = vectorstore.as_retriever(search_kwargs={"k": 4})
 # HTTP 클라이언트가 먼저 끊지 않도록 그보다 조금 길게 잡는다.
 OLLAMA_TIMEOUT_SECONDS = settings.llm_timeout_seconds + 30
 
-llm = ChatOllama(
+llm = TimedChatOllama(
     base_url=settings.ollama_url,
     sync_client_kwargs={"timeout": OLLAMA_TIMEOUT_SECONDS},
     async_client_kwargs={"timeout": OLLAMA_TIMEOUT_SECONDS},
     model="qwen2.5",
     temperature=0,  # 환각 억제를 위해 temperature=0
+    tags=["문서"],  # 응답 시간 로그의 용도
 )
 
 template = """당신은 사내 문서를 안내하는 어시스턴트입니다.

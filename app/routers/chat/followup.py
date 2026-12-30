@@ -106,7 +106,11 @@ class Previous:
 def build_llm() -> BaseChatModel:
     """문서 질문의 모델에서 입력과 답변의 크기만 바꾼다. 테스트에서 바꿔 끼운다."""
     return rag_chain.llm.model_copy(
-        update={"num_ctx": NUM_CTX, "num_predict": MAX_REPLY_TOKENS}
+        update={
+            "num_ctx": NUM_CTX,
+            "num_predict": MAX_REPLY_TOKENS,
+            "tags": ["이어 묻기"],
+        }
     )
 
 

@@ -3,7 +3,7 @@
 // 한 번에 불러오는 건수
 export const PAGE_SIZE = 50
 
-export const LOG_LEVELS = ['WARNING', 'ERROR', 'CRITICAL'] as const
+export const LOG_LEVELS = ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] as const
 export type LogLevel = (typeof LOG_LEVELS)[number]
 
 export interface LogLocation {

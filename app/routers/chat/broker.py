@@ -21,6 +21,7 @@ import aiomqtt
 from fastapi import Depends
 
 from app.core.config import settings
+from app.core.log_entry import FileOnly
 
 logger = logging.getLogger(__name__)
 
@@ -106,7 +107,8 @@ class MqttPublisher:
                     self._client = client
                     delay = RECONNECT_MIN_SECONDS
                     logger.info(
-                        "MQTT 브로커 접속 %s:%s", settings.mqtt_host, settings.mqtt_port
+                        "MQTT 브로커 접속 %s",
+                        FileOnly(f"{settings.mqtt_host}:{settings.mqtt_port}"),
                     )
                     # 구독은 없지만, 연결이 끊기면 이 반복이 MqttError를 낸다.
                     async for _ in client.messages:
@@ -146,6 +148,8 @@ class MqttPublisher:
                 raise
             except Exception:
                 logger.exception("MQTT 알림 발송 중 오류 topic=%s", topic)
+            else:
+                logger.debug("MQTT 알림 발송 topic=%s", topic)
 
 
 class DynSecAdmin:

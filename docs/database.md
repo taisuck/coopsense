@@ -280,13 +280,13 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 
 > #59에서 추가.
 
-API의 WARNING 이상 로그. 관리자 페이지에서 조회한다. 모델은 `app/routers/admin_logs/models.py`의 `ServiceLog`. 저장 방법은 `docs/admin-logs.md`.
+API의 로그. 우리 코드는 `LOG_LEVEL` 이상, 외부 라이브러리는 그중 WARNING 이상만 저장한다. 관리자 페이지에서 조회한다. 모델은 `app/routers/admin_logs/models.py`의 `ServiceLog`. 저장 방법은 `docs/admin-logs.md`.
 
 | 필드                       | 타입                                       | 필수 | 설명                                                                        |
 | -------------------------- | ------------------------------------------ | ---- | --------------------------------------------------------------------------- |
 | `_id`                      | ObjectId                                   | O    | 로그를 대기열에 넣을 때 만든다. 최신순 정렬과 커서(`before`)로 쓴다         |
 | `source`                   | string                                     | O    | 로그를 남긴 서비스. 지금은 `api` 하나                                       |
-| `level`                    | `"WARNING"` \| `"ERROR"` \| `"CRITICAL"`   | O    | 수준                                                                        |
+| `level`                    | `"DEBUG"` \| `"INFO"` \| `"WARNING"` \| `"ERROR"` \| `"CRITICAL"` | O    | 수준                                                                        |
 | `occurred_at`              | datetime                                   | O    | 로그가 생긴 시각 (저장한 시각이 아님). TTL 기준                             |
 | `logger`                   | string                                     | O    | 로거 이름. 200자까지                                                        |
 | `message`                  | string                                     | O    | 원문을 뺀 문장. 1,000자까지                                                 |
@@ -333,3 +333,4 @@ API의 WARNING 이상 로그. 관리자 페이지에서 조회한다. 모델은 
 | 2026-12-10 | api_keys 컬렉션 추가                                      | 1              |
 | 2026-12-21 | chat_messages, mqtt_clients 컬렉션 추가 (#49)             | 1              |
 | 2026-12-30 | service_logs 컬렉션 추가 (#59)                            | 1              |
+| 2026-12-30 | service_logs의 level에 INFO, DEBUG 추가 (#111)            | 1              |

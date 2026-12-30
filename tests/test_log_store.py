@@ -28,6 +28,8 @@ from starlette.responses import PlainTextResponse, StreamingResponse
 from starlette.routing import Route
 
 from app.core import log_store as log_store_module
+from app.core import logger as logger_module
+from app.core.config import settings
 from app.core.exceptions import ServiceUnavailableError
 from app.core.log_entry import PROJECT_ROOT, FileOnly, build_entry
 from app.core.log_store import LogStore, LogStoreHandler, log_store
@@ -243,7 +245,7 @@ def test_unhandled_exception_special_cases(server, db, monkeypatch) -> None:
 
 def test_setup_logging_twice(server, db) -> None:
     """4. 로그 설정을 두 번 불러도 우리 로그와 uvicorn의 기록이 한 건씩이다."""
-    setup_logging("INFO", os.environ["LOG_DIR"])
+    setup_logging(settings.log_level, os.environ["LOG_DIR"])
     test_logger.warning("한 번")
     assert server.get("/test/boom").status_code == 500
     saved(db, 2)
@@ -254,6 +256,92 @@ def test_ttl_index(client, db) -> None:
     index = db.service_logs.index_information()["occurred_at_ttl"]
     assert index["key"] == [("occurred_at", 1)]
     assert index["expireAfterSeconds"] == 2_592_000
+
+
+# ---- 수준 (#111) ----
+
+
+@pytest.fixture
+def set_level() -> Iterator[Callable[[str], None]]:
+    """LOG_LEVEL을 바꾼 것처럼 로그를 다시 설정한다. 끝나면 되돌린다."""
+    yield lambda level: setup_logging(level, os.environ["LOG_DIR"])
+    setup_logging(settings.log_level, os.environ["LOG_DIR"])
+
+
+@pytest.mark.parametrize(
+    ("level", "ours", "external"),
+    [
+        ("DEBUG", ["DEBUG", "INFO", "WARNING", "ERROR"], ["WARNING", "ERROR"]),
+        ("info", ["INFO", "WARNING", "ERROR"], ["WARNING", "ERROR"]),
+        ("WARNING", ["WARNING", "ERROR"], ["WARNING", "ERROR"]),
+        ("ERROR", ["ERROR"], ["ERROR"]),
+    ],
+)
+def test_level_setting(set_level, monkeypatch, level, ours, external) -> None:
+    """저장 기준은 LOG_LEVEL이다. 외부 라이브러리는 낮춰도 WARNING부터다."""
+    store = LogStore()
+    monkeypatch.setattr(logger_module, "log_store", store)
+    set_level(level)
+    for name in ("app.test_level", "httpx"):
+        for method in ("debug", "info", "warning", "error"):
+            getattr(logging.getLogger(name), method)("글")
+    found = [(e["logger"], e["level"]) for e in store._queue]
+    assert [lv for name, lv in found if name == "app.test_level"] == ours
+    assert [lv for name, lv in found if name == "httpx"] == external
+
+
+def test_low_levels_leave_room() -> None:
+    """INFO와 DEBUG가 대기열을 채워도 경고와 오류는 들어간다."""
+    store = LogStore()
+    entry = build_entry(record_of("글"))
+    for level, count in (("INFO", 300), ("DEBUG", 300), ("WARNING", 600)):
+        for _ in range(count):
+            store.put({**entry, "level": level})
+    levels = [e["level"] for e in store._queue]
+    assert [levels.count(x) for x in ("INFO", "DEBUG", "WARNING")] == [300, 200, 500]
+    assert store._dropped == 200
+
+
+def test_low_level_messages(db, set_level, monkeypatch) -> None:
+    """INFO와 DEBUG 문장에 서버 경로, 브로커 주소, VM 쿼리가 없다."""
+    set_level("DEBUG")
+
+    class Connected:
+        messages = property(lambda self: self)
+
+        def __init__(self, *args, **kwargs) -> None: ...
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args) -> None: ...
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.sleep(3600)
+
+    async def query() -> None:
+        body = {"status": "success", "data": {"result": []}}
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, json=body))
+        async with httpx.AsyncClient(transport=transport) as http:
+            repository = StockPriceRepository(http)
+            await repository._post("query", {"query": SECRET}, InstantSeries, ())
+
+    monkeypatch.setattr(aiomqtt, "Client", Connected)
+    size = len(file_text())
+    with TestClient(app):
+        asyncio.run(stop_soon(MqttPublisher()._connect_loop()))
+        asyncio.run(query())
+        wait_until(lambda: db.service_logs.count_documents({"level": "DEBUG"}) >= 1)
+    docs = {d["message"]: d["level"] for d in db.service_logs.find()}
+    assert docs[f"coopsense API 시작 (log_level=WARNING, log_dir={HIDDEN})"] == "INFO"
+    assert docs[f"MQTT 브로커 접속 {HIDDEN}"] == "INFO"
+    assert any(m.startswith("VM query 조회 시계열=0 ms=") for m in docs)
+    stored = "".join(docs)
+    assert SECRET not in stored and settings.mqtt_host not in stored
+    # 파일에는 그대로 남는다.
+    assert os.environ["LOG_DIR"] in file_text()[size:]
+    assert f"{settings.mqtt_host}:{settings.mqtt_port}" in file_text()[size:]
 
 
 # ---- 원문 ----

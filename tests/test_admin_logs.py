@@ -154,10 +154,19 @@ def test_search(client, db, admin) -> None:
     assert found(client, q="가" * 100) == []
 
 
+def test_low_levels(client, db, admin) -> None:
+    """INFO와 DEBUG도 조회하고 거른다 (#111)."""
+    for level in ("DEBUG", "INFO", "WARNING"):
+        add_log(db, level, level=level)
+    assert found(client) == ["WARNING", "INFO", "DEBUG"]
+    assert found(client, level="INFO") == ["INFO"]
+    assert found(client, level="DEBUG") == ["DEBUG"]
+
+
 @pytest.mark.parametrize(
     "params",
     [
-        {"level": "INFO"},
+        {"level": "TRACE"},
         {"level": "error"},
         {"date_from": "20261229"},
         {"date_from": "2026-12-29T00:00:00"},

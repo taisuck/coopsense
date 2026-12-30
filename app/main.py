@@ -20,7 +20,7 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     UnauthorizedError,
 )
-from app.core.log_entry import RequestInfoMiddleware
+from app.core.log_entry import FileOnly, RequestInfoMiddleware
 from app.core.log_store import log_store
 from app.core.logger import setup_logging
 from app.routers.admin_api_keys.router import router as admin_api_keys_router
@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             logger.info(
                 "coopsense API 시작 (log_level=%s, log_dir=%s)",
                 settings.log_level,
-                settings.log_dir,
+                FileOnly(settings.log_dir),
             )
             yield
             await stop_chat()

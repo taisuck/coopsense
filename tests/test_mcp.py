@@ -958,6 +958,7 @@ def test_unexpected_error(client, vm, user, caplog):
         raise RuntimeError("내부 원인")
 
     vm.override = broken
+    caplog.set_level(logging.INFO, logger="app")
     assert call(client, "get_watchlist_prices") == (INTERNAL, True)
     assert "result=internal_error" in caplog.text
     assert "내부 원인" in caplog.text

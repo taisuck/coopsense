@@ -11,12 +11,15 @@ from typing import Any
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError, PyMongoError, WriteError
 
-from app.core.log_entry import build_entry
+from app.core.log_entry import build_entry, is_app_logger
 
 # 이 로거와 pymongo의 로그는 대기열에 넣지 않는다. 넣으면 저장 실패가 새 로그를 만든다.
 logger = logging.getLogger(__name__)
 
 QUEUE_LIMIT = 1000
+# INFO와 DEBUG는 여기까지만 쌓아, DB가 멈춰도 경고와 오류의 자리를 남긴다.
+LOW_LEVEL_LIMIT = 500
+LOW_LEVELS = ("DEBUG", "INFO")
 POLL_SECONDS = 1
 RETRY_SECONDS = 5
 REPORT_SECONDS = 60
@@ -43,7 +46,8 @@ class LogStore:
         with self._lock:
             if self._closed:
                 return
-            if len(self._queue) >= QUEUE_LIMIT:
+            limit = LOW_LEVEL_LIMIT if entry["level"] in LOW_LEVELS else QUEUE_LIMIT
+            if len(self._queue) >= limit:
                 self._dropped += 1
                 return
             # 잠금 안에서 만들어 대기열의 순서와 ID의 순서를 같게 한다.
@@ -128,16 +132,22 @@ class LogStore:
 
 
 class LogStoreHandler(logging.Handler):
-    """WARNING 이상의 로그를 DB 저장 대기열에 넣는다."""
+    """로그를 DB 저장 대기열에 넣는다.
 
-    def __init__(self, store: LogStore) -> None:
-        super().__init__(logging.WARNING)
+    level은 우리 코드(app.*)의 기준이다. 외부 라이브러리는 문장을 저장하지 않으므로
+    WARNING 이상만 넣는다.
+    """
+
+    def __init__(self, store: LogStore, level: int = logging.WARNING) -> None:
+        super().__init__(level)
         self.store = store
 
     def emit(self, record: logging.LogRecord) -> None:
         if record.name in (logger.name, "pymongo") or record.name.startswith(
             "pymongo."
         ):
+            return
+        if record.levelno < logging.WARNING and not is_app_logger(record.name):
             return
         try:
             self.store.put(build_entry(record))

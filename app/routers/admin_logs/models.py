@@ -5,7 +5,7 @@ from beanie import Document
 from pydantic import BaseModel
 from pymongo import ASCENDING, IndexModel
 
-LogLevel = Literal["WARNING", "ERROR", "CRITICAL"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 # 로그 보관 기간. 인덱스 옵션이라 바꾸려면 collMod가 필요하므로 설정 키로 두지 않는다.
 LOG_TTL_SECONDS = 30 * 24 * 60 * 60
@@ -39,7 +39,7 @@ class LogRequest(BaseModel):
 
 
 class ServiceLog(Document):
-    """API의 WARNING 이상 로그. 문서는 app/core/log_entry.py가 만든다."""
+    """API의 LOG_LEVEL 이상 로그. 문서는 app/core/log_entry.py가 만든다."""
 
     source: str
     level: LogLevel
