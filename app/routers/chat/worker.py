@@ -16,6 +16,7 @@ from beanie import PydanticObjectId
 from fastapi import Depends
 
 from app.core.config import settings
+from app.core.log_entry import FileOnly
 from app.core.rag_chain import rag_chain
 from app.routers.chat import followup, stock_answer
 from app.routers.chat.broker import MqttPublisher, publisher, user_topic
@@ -143,7 +144,7 @@ class ChatWorker:
                     message_id,
                     code,
                     type(exc).__name__,
-                    "".join(traceback.format_tb(exc.__traceback__)),
+                    FileOnly("".join(traceback.format_tb(exc.__traceback__)), exc),
                 )
             await self._finish(await self.messages.fail(message_id, code))
             return

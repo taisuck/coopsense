@@ -10,4 +10,5 @@ export const ROUTES = {
   roles: '/roles',
   socialProviders: '/settings/social',
   apiKeys: '/settings/api-keys',
+  logs: '/operations/logs',
 } as const

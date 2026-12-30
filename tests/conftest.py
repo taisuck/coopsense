@@ -90,6 +90,7 @@ def db() -> Database:
         "api_keys",
         "chat_messages",
         "mqtt_clients",
+        "service_logs",
     ):
         database[name].delete_many({})
     return database
