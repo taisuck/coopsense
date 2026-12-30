@@ -3,6 +3,7 @@
 채팅 답변은 사내 문서를 검색해 그 내용으로만 답하는 RAG 체인으로 만든다.
 질문은 `POST /chat/messages`로 접수되고, 채팅 백그라운드 워커(`app/routers/chat/worker.py`)가 RAG 체인을 불러 답변을 만든다.
 `CHAT_STOCK_ENABLED=true`면 워커가 질문을 먼저 분류해 관심 종목의 시세 질문은 RAG 체인 대신 시세 도구로 답한다 (#94, [chat-stock.md](chat-stock.md)). 이 문서는 문서 질문만 다룬다.
+`CHAT_FOLLOWUP_ENABLED=true`면(기본은 꺼짐) 그 전에 같은 `qwen2.5`가 바로 앞의 대화를 보고 질문을 완전하게 바꿔 쓴다 (#101, [chat-followup.md](chat-followup.md)). RAG 체인에는 바꾼 질문만 들어가고 앞 대화는 들어가지 않는다.
 결과는 DB(`chat_messages`)에 저장한 뒤 MQTT로 알린다 ([mqtt.md](mqtt.md)). 예전의 `POST /llm/stream`(SSE)은 #49에서 없앴다.
 벡터 DB(Chroma)와 LLM(Ollama)은 공용 인프라로 따로 띄우고, 앱은 주소로 접속한다.
 
@@ -61,7 +62,7 @@
 
 ### 타임아웃
 
-- 전체 제한: 워커가 RAG 호출 전체를 `LLM_TIMEOUT_SECONDS`(기본 600초)로 감싼다. 넘기면 `failed(llm_timeout)`으로 저장한다.
+- 전체 제한: 워커가 RAG 호출 전체를 `LLM_TIMEOUT_SECONDS`(기본 600초)로 감싼다. 질문을 바꿔 쓰는 시간(#101)도 들어간다. 넘기면 `failed(llm_timeout)`으로 저장한다.
 - Ollama HTTP 클라이언트: 동기·비동기 모두 `LLM_TIMEOUT_SECONDS + 30`초 (`OLLAMA_TIMEOUT_SECONDS`). 워커의 제한 시간보다 먼저 끊지 않게 조금 길게 둔다.
 - Ollama·Chroma 연결 실패나 오류 응답은 `failed(llm_unavailable)`이 된다 (`classify_error`).
 

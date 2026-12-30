@@ -34,12 +34,16 @@ app/routers/chat/
 `ChatWorker.process()`의 `asyncio.timeout(settings.llm_timeout_seconds)` 안에서 나눈다. `generate_answer()`와 `classify_error()`는 #94 이전과 같다. 시세 질문이 실패하면 예외 원문 대신 종류와 코드 위치만 로그에 남긴다.
 
 ```python
-question = await stock_answer.classify(message)  # 문서 질문이면 None
+asked = await followup.resolve(message, self.messages)
+question = await stock_answer.classify(message, asked.text, started)  # 문서 질문이면 None
 if question is None:
-    answer, pages = await generate_answer(message.question)
+    answer, pages = await generate_answer(asked.text)
 else:
     answer, pages = await stock_answer.answer(message, question), []
+answer = followup.decorate(asked, answer, is_document=question is None)
 ```
+
+`followup`은 바로 앞의 대화를 보고 질문을 바꿔 쓴다 (#101, `docs/chat-followup.md`). 꺼져 있거나 바꾸지 않았으면 `asked.text`는 `message.question`이다. 아래에서 "질문"은 `asked.text`를 뜻한다. `started`는 워커가 처리를 시작한 시각이다 (8장).
 
 기능이 꺼져 있으면 `classify()`는 DB를 읽지 않고 바로 `None`을 돌려준다. 그래서 기존 시험은 고치지 않고 통과한다.
 
@@ -122,7 +126,7 @@ else:
 `StockRepository.list_names()`를 새로 만든다. `stocks`에서 `name`과 `code`만 projection으로 읽어 `(이름, 코드)` 목록을 준다. Beanie 모델을 만들지 않는다.
 
 - 관심 종목의 이름과 합쳐 사전 하나로 `find_stocks`를 한 번 부른다. 그래야 "삼성전자우 주가"를 관심 종목 "삼성전자"로 잘못 읽지 않는다. 찾은 코드가 관심 종목에 있는지로 나눈다.
-- **별칭**: 관심 종목은 이름 앞의 영문을 뗀 나머지로도 찾는다 ("SK하이닉스" → "하이닉스"). 한글로 시작하는 3자 이상이고, 관심 종목의 별칭 가운데 하나뿐이고, 전체 목록의 정식 이름과 겹치지 않을 때만 쓴다. 겹치는 이름의 규칙도 적용한다. **분류에는 쓰지 않으므로** "하이닉스 어때?"는 문서로 간다.
+- **별칭**: 관심 종목은 이름 앞의 영문을 뗀 나머지로도 찾는다 ("SK하이닉스" → "하이닉스"). 한글로 시작하는 3자 이상이고, 관심 종목의 별칭 가운데 하나뿐이고, 전체 목록의 정식 이름과 겹치지 않을 때만 쓴다. 겹치는 이름의 규칙도 적용한다. **분류에는 쓰지 않으므로** 사용자가 직접 쓴 "하이닉스 어때?"는 문서로 간다. 예외로, 앞 대화를 보고 바꾼 질문(#101)은 분류에도 별칭을 쓴다. "하이닉스 시세" 다음의 "사도 될까?"가 "하이닉스 사도 될까?"로 바뀌면 시세로 간다.
 - **비용**: 시세 질문마다 컬렉션 전체를 한 번 읽는다. 수천 건, 수십 ms로 본다 **[추정]**. 몇 분 걸리는 답변에서는 작으므로 캐시와 새 인덱스를 두지 않는다. 문서 질문에는 비용이 없다.
 
 ### 관심 종목 전체를 물은 질문
@@ -241,7 +245,7 @@ def build_llm() -> BaseChatModel:
 - 없는 도구 이름은 실행하지 않고 `없는 도구입니다.`를 도구 결과로 준다. 한 번에 여러 개를 불러 한도를 넘은 호출에는 `호출 한도를 넘어 실행하지 않았습니다.`를 준다.
 - 질문에서 찾은 종목이 하나도 없는 기간 결과는 성공으로 보지 않고 `질문에 나온 종목의 결과가 없습니다.`를 준다. 종목 말이 있는 질문은 제외한다 (3장).
 - 인자는 그대로 MCP에 넘긴다. 검사는 서버가 한다. 사용자는 `message.user_id`에서만 정한다.
-- **조언을 묻거나 시세가 없으면 설명을 받지 않는다.** 매매 의견과 추측이 나올 자리를 없애고 1분 안팎을 줄인다. 도구는 LLM이 고른다.
+- **조언을 묻거나 시세가 없으면 설명을 받지 않는다.** 매매 의견과 추측이 나올 자리를 없애고 1분 안팎을 줄인다. 도구는 LLM이 고른다. 조언 단어는 사용자가 쓴 원래 질문에서도 찾는다 (#101, `docs/chat-followup.md` 6장).
 - 모델이 깨진 도구 호출을 내면 `langchain_ollama`가 `OutputParserException`을 낸다 **[코드]**. 도구를 부르지 않은 것으로 본다. 이 예외의 문구에는 인자가 있으므로 **종류 이름만** 로그에 남긴다.
 
 도구 결과의 종류(`ToolReply.result`)에 따른 처리:
@@ -435,7 +439,7 @@ Ollama가 `done_reason`을 `length`로 끝냈으면 마지막 `다.` 뒤를 자�
 | 제한 | 값 | 넘으면 |
 | ---- | -- | ------ |
 | 전체 | `LLM_TIMEOUT_SECONDS` (600초, 지금과 같음) | `failed(llm_timeout)` |
-| 조회한 뒤의 LLM | 시작부터 `LLM_TIMEOUT_SECONDS × 0.9` (540초) | 조회 결과만으로 `completed` |
+| 조회한 뒤의 LLM | 워커가 처리를 시작한 때부터 `LLM_TIMEOUT_SECONDS × 0.9` (540초). 질문을 바꿔 쓴 시간도 들어간다 (#101) | 조회 결과만으로 `completed` |
 | 도구 호출 하나 | 10초 | `UNAVAILABLE` 또는 `PARTIAL` |
 | 접속 재시도 | 10초 | `failed(internal_error)` |
 

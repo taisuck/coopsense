@@ -17,7 +17,7 @@ from fastapi import Depends
 
 from app.core.config import settings
 from app.core.rag_chain import rag_chain
-from app.routers.chat import stock_answer
+from app.routers.chat import followup, stock_answer
 from app.routers.chat.broker import MqttPublisher, publisher, user_topic
 from app.routers.chat.models import PENDING_STATUSES, ChatErrorCode, ChatMessage
 from app.routers.chat.repository import ChatMessageRepository
@@ -110,19 +110,24 @@ class ChatWorker:
             return
         self.notify(message)
 
+        asked = followup.Asked(message.question)
         question = None
         try:
+            started = asyncio.get_running_loop().time()
             async with asyncio.timeout(settings.llm_timeout_seconds):
-                question = await stock_answer.classify(message)  # 문서 질문이면 None
+                asked = await followup.resolve(message, self.messages)
+                # 문서 질문이면 None
+                question = await stock_answer.classify(message, asked.text, started)
                 if question is None:
-                    answer, pages = await generate_answer(message.question)
+                    answer, pages = await generate_answer(asked.text)
                 else:
                     answer, pages = await stock_answer.answer(message, question), []
+                answer = followup.decorate(asked, answer, is_document=question is None)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             code = classify_error(exc)
-            if question is None:
+            if question is None and not asked.rewritten:
                 # 오류 원문은 로그에만 남긴다.
                 logger.warning(
                     "채팅 처리 실패 id=%s code=%s: %r",
@@ -132,7 +137,7 @@ class ChatWorker:
                     exc_info=True,
                 )
             else:
-                # 시세 질문의 오류 원문에는 도구 인자가 있을 수 있어 종류와 위치만 남긴다.
+                # 오류 원문에 도구 인자나 바꾼 질문이 있을 수 있어 종류와 위치만 남긴다.
                 logger.warning(
                     "채팅 처리 실패 id=%s code=%s: %s\n%s",
                     message_id,

@@ -117,6 +117,9 @@ class Settings(BaseSettings):
     # 시세 질문의 LLM 입력 크기(토큰). 도구 결과의 글자 수 상한이 8192를 전제로 한다.
     chat_stock_num_ctx: int = Field(default=8192, ge=8192)
 
+    # 채팅의 이어 묻기 (#101). 켜면 바로 앞의 대화를 보고 질문을 완전하게 바꿔 쓴 뒤 답한다.
+    chat_followup_enabled: bool = False
+
     @field_validator("vm_url")
     @classmethod
     def check_vm_url(cls, value: str) -> str:
@@ -129,7 +132,7 @@ class Settings(BaseSettings):
             )
         return value.rstrip("/")
 
-    @field_validator("chat_stock_enabled", mode="before")
+    @field_validator("chat_stock_enabled", "chat_followup_enabled", mode="before")
     @classmethod
     def empty_is_disabled(cls, value: object) -> object:
         """.env에 빈 값으로 적으면 끈 것으로 본다."""
