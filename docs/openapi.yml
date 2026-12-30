@@ -160,7 +160,7 @@ paths:
       operationId: createChatMessage
       summary: 질문 접수
       description: |
-        질문을 저장하고 바로 202로 돌려준다. 답변은 서버의 백그라운드 큐가 만든다 (단일 턴: 이전 대화는 문맥에 넣지 않는다).
+        질문을 저장하고 바로 202로 돌려준다. 답변은 서버의 백그라운드 큐가 만든다 (서버 설정 `CHAT_FOLLOWUP_ENABLED`가 켜져 있으면 바로 앞의 대화 하나를 참고하고, 꺼져 있으면(기본) 질문마다 따로 답한다).
         상태가 바뀔 때마다(`queued` 접수 직후, `processing`, `completed`, `failed`) 그 사용자 토픽으로 `ChatMessageEvent`를 MQTT publish 한다.
         publish 실패는 이 응답과 처리 결과에 영향을 주지 않는다.
 

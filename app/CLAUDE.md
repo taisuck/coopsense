@@ -78,6 +78,8 @@ app/
   - `CHAT_STOCK_ENABLED`: 사용 여부(기본 false). 끄면 모든 질문을 문서 질문으로 처리하고 내부 인증도 꺼진다.
   - `MCP_INTERNAL_URL`: 자기 자신의 MCP 주소(기본 `http://127.0.0.1:8000/api/v1/mcp`). `127.0.0.1`과 `localhost`만 쓸 수 있고, 틀리면 시세 답변만 꺼진다. API 포트를 바꾸면 함께 고친다.
   - `CHAT_STOCK_NUM_CTX`: 시세 질문의 LLM 입력 크기(기본 8192). 더 작으면 앱이 뜨지 않는다.
+- 채팅의 이어 묻기는 LLM이 바로 앞의 대화 하나를 보고 질문을 완전하게 바꿔 쓴 뒤 분류와 답변을 한다. 저장된 질문은 바꾸지 않는다. 자세한 내용은 `docs/chat-followup.md`
+  - `CHAT_FOLLOWUP_ENABLED`: 사용 여부(기본 false). 끄면 앞 대화를 읽지 않고 질문마다 따로 답한다. 시세 답변이 꺼져 있어도 문서 질문에는 동작한다.
 - `.env`는 절대 커밋하지 않는다. 새 키를 추가하면 `.env.example`도 같이 갱신한다.
 - 로그는 `app/core/logger.py`가 콘솔과 날짜별 파일 `{LOG_DIR}/coopsense-YYYY-MM-DD.log`(KST)에 남긴다. 로거는 `logging.getLogger(__name__)`으로 만든다.
   - `LOG_LEVEL`은 우리 코드(`app.*`)에만 적용되고, 외부 라이브러리는 INFO 이상만 남는다.
@@ -96,6 +98,7 @@ app/
 - 시세 조회(VictoriaMetrics) 설계: @docs/stock-prices.md
 - 시세 MCP 설계와 접속 방법: `docs/mcp.md`
 - 채팅의 시세 답변 설계: `docs/chat-stock.md`
+- 채팅의 이어 묻기 설계: `docs/chat-followup.md`
 - 개발계 배포와 API 베이스 이미지: @docs/deploy.md
 - API 설계 규칙(비동기 접수, 커서 페이징, 오류 코드): @docs/api.md
 - 기획서와 화면 명세: `docs/prd/`, `docs/ui/` (예: `49-mqtt-async-chat.md`)

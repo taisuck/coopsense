@@ -102,6 +102,8 @@ sequenceDiagram
 
 관심 종목이 없을 때처럼 조회할 것이 없으면 Ollama와 MCP를 부르지 않고 정해진 안내로 답한다. 자세한 내용은 [chat-stock.md](chat-stock.md), 내부 인증은 [mcp.md](mcp.md) 11장을 본다.
 
+`CHAT_FOLLOWUP_ENABLED=true`면(기본은 꺼짐) 워커가 분류하기 전에 MongoDB에서 바로 앞의 대화를 읽고, Ollama가 "그럼 한 달은?"을 "삼성전자 1개월 시세"처럼 완전한 질문으로 바꿔 쓴다. 자세한 내용은 [chat-followup.md](chat-followup.md)를 본다.
+
 ## 3. 주식 시세 수집과 조회 흐름
 
 수집:

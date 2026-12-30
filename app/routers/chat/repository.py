@@ -42,6 +42,20 @@ class ChatMessageRepository:
             query["_id"] = {"$lt": before}
         return await ChatMessage.find(query).sort("-_id").limit(limit).to_list()
 
+    async def get_previous(self, message: ChatMessage) -> ChatMessage | None:
+        """같은 사용자의 바로 앞 메시지. 같은 글로 다시 물은 실패는 건너뛴다."""
+        return (
+            await ChatMessage.find(
+                {
+                    "user_id": message.user_id,
+                    "_id": {"$lt": message.id},
+                    "$nor": [{"status": "failed", "question": message.question}],
+                }
+            )
+            .sort("-_id")
+            .first_or_none()
+        )
+
     async def claim(self, message_id: PydanticObjectId) -> ChatMessage | None:
         """queued인 질문을 processing으로 바꾸고 돌려준다. 이미 가져간 질문이면 None."""
         return await self._update(

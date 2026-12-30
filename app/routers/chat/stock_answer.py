@@ -90,10 +90,11 @@ class StockAnswerError(Exception):
 class StockQuestion:
     """시세로 분류한 질문"""
 
+    raw: str  # 정규화하지 않은 질문
     text: str  # 정규화한 질문
     rule: int
     watched: list[tuple[str | None, str]]  # 관심 종목의 (이름, 코드)
-    started: float  # 이벤트 루프의 시각
+    started: float  # 워커가 처리를 시작한 때. 이벤트 루프의 시각
 
 
 def build_llm() -> BaseChatModel:
@@ -106,33 +107,42 @@ def build_llm() -> BaseChatModel:
     )
 
 
-async def classify(message: ChatMessage) -> StockQuestion | None:
-    """시세 질문이면 StockQuestion, 문서 질문이면 None. 꺼져 있으면 DB를 읽지 않는다."""
+async def classify(
+    message: ChatMessage, raw: str, started: float
+) -> StockQuestion | None:
+    """시세 질문이면 StockQuestion, 문서 질문이면 None. 꺼져 있으면 DB를 읽지 않는다.
+
+    raw는 답변에 쓸 질문이다. 앞 대화를 보고 바꿔 썼으면 message.question과 다르다.
+    """
     if not internal_auth.available():
         return None
-    started = asyncio.get_running_loop().time()
-    text = sq.normalize(message.question)
+    classify_started = perf_counter()
+    text = sq.normalize(raw)
     watched: list[tuple[str | None, str]] | None = []
     rule = sq.document_rule(text)
     if rule is None:
-        watched = await _load_watched(message)
-        rule = sq.classify(text, sq.build_index(watched or []))
+        watched = await load_watched(message)
+        index = sq.build_index(watched or [])
+        if raw != message.question:
+            # 앞 질문의 "하이닉스"를 그대로 채운 질문도 시세로 보낸다.
+            index |= sq.build_aliases(watched or [], index)
+        rule = sq.classify(text, index)
     is_stock = rule in (2, 3)
     logger.info(
         "채팅 분류 id=%s 결과=%s 규칙=%d ms=%d",
         message.id,
         "시세" if is_stock else "문서",
         rule,
-        (asyncio.get_running_loop().time() - started) * 1000,
+        (perf_counter() - classify_started) * 1000,
     )
     if not is_stock:
         return None
     if watched is None:
         raise StockAnswerError("관심 종목 조회 실패")
-    return StockQuestion(text, rule, watched, started)
+    return StockQuestion(raw, text, rule, watched, started)
 
 
-async def _load_watched(message: ChatMessage) -> list[tuple[str | None, str]] | None:
+async def load_watched(message: ChatMessage) -> list[tuple[str | None, str]] | None:
     """관심 종목의 (이름, 코드). 문서 질문까지 실패하지 않도록 오류이면 None."""
     try:
         async with asyncio.timeout(WATCHLIST_SECONDS):
@@ -182,7 +192,7 @@ class _Run:
     asked: list[str] = field(default_factory=list)  # 질문에서 찾은 관심 종목의 코드
     others: list[str] = field(default_factory=list)  # 관심 종목이 아닌 종목의 이름
     periods: list[str] = field(default_factory=list)  # 질문에 숫자로 적은 기간
-    # 종목명을 뺀 질문. 이름 속의 단어를 조언 단어로 읽지 않는다.
+    # 종목명을 뺀 질문과 원래 질문. 이름 속의 단어를 조언 단어로 읽지 않는다.
     plain_text: str = ""
     only_found: str = ""  # 다른 종목과 비교하는데 하나만 찾았을 때 그 이름
     tools: set[str] = field(default_factory=set)
@@ -252,10 +262,17 @@ class _Run:
         names = {code: name for name, code in stocks}
         watched_codes = {code for _, code in watched}
         index = sq.build_index(stocks)
-        found = sq.find_stocks(
-            self.question.text, index | sq.build_aliases(watched, index)
+        index |= sq.build_aliases(watched, index)
+        found = sq.find_stocks(self.question.text, index)
+        original = sq.normalize(self.message.question)
+        # 바꿔 쓰면서 조언을 묻는 말이 빠졌을 수 있어 원래 질문도 함께 본다.
+        self.plain_text = "\n".join(
+            sq.remove_names(text, stocks)
+            for text, stocks in (
+                (self.question.text, found),
+                (original, sq.find_stocks(original, index)),
+            )
         )
-        self.plain_text = sq.remove_names(self.question.text, found)
         for code in dict.fromkeys(stock.code for stock in found):
             if code in watched_codes:
                 self.asked.append(code)
@@ -283,7 +300,7 @@ class _Run:
             lines.append(f"질문에 나온 관심 종목의 코드: {', '.join(codes)}")
         if self.periods:
             lines.append(f"질문에 나온 기간: {', '.join(self.periods)}")
-        return "\n".join([*lines, "", "질문:", self.message.question])
+        return "\n".join([*lines, "", "질문:", self.question.raw])
 
     # ---- 도구 호출 반복 ----
 

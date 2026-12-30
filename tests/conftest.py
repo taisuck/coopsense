@@ -56,6 +56,7 @@ os.environ.update(
     STOCK_MARKET_OPEN="09:00",
     STOCK_MARKET_CLOSE="15:30",
     CHAT_STOCK_ENABLED="false",
+    CHAT_FOLLOWUP_ENABLED="false",
 )
 
 # 무거운 AI 모델을 불러오지 않도록 대체한다.

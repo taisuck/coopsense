@@ -197,7 +197,7 @@ users 1 ──── N mqtt_clients      (user_id 참조)
 
 | 키                        | 옵션                                                         | 이유                                                                                                     |
 | ------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| `(user_id, _id desc)`     |                                                              | 내 히스토리 최신순 조회와 `before` 커서 (`{user_id, _id: {$lt: before}}` 정렬 `_id desc`)                |
+| `(user_id, _id desc)`     |                                                              | 내 히스토리 최신순 조회와 `before` 커서 (`{user_id, _id: {$lt: before}}` 정렬 `_id desc`). 이어 묻기의 바로 앞 대화 조회도 쓴다 (#101, `docs/chat-followup.md` 2장) |
 | `user_id`                 | unique, partial (`pending: true`인 문서만)                   | 사용자당 미완료 1건을 원자적으로 보장. 두 번째 미완료 문서 insert는 DuplicateKeyError → 409              |
 | `(status, created_at)`    |                                                              | 전체 대기열 개수(`status in [queued, processing]`, 503 판단), 시작 시 복구(`queued`를 오래된 순으로 다시 큐에) |
 | `created_at`              | TTL (`expireAfterSeconds=7776000`, 90일)                     | 90일 지난 기록 자동 삭제 (D3)                                                                            |
